@@ -69,11 +69,11 @@ Refresh strategies include the OAuth2 grants, Google service account JWTs, AWS S
 
 ## Workspace secrets
 
-A workspace secret (`client.Secrets`, <xref:OpenShell.ISecretClient>, new in OpenShell v0.1.10) stores a value once, such as an OAuth client secret, for many providers' refresh configuration to reference. OpenShell never injects secrets into sandboxes, and get and list never return their values. The gateway serves them only when it sets `[openshell.gateway.workspace_secrets] enabled = true`; otherwise the calls fail with `Conflict`.
+A workspace secret (`client.Secrets`, <xref:OpenShell.ISecretClient>, new in OpenShell v0.1.10) stores a value once, such as an OAuth client secret, for many providers' refresh configuration to reference. OpenShell never injects secrets into sandboxes, and get and list never return their values. The gateway serves them only when it sets `enable_workspace_secrets = true` under `[openshell.gateway]`; otherwise the calls fail with `Conflict`.
 
 [!code-csharp[](../snippets/Providers.cs#Secrets)]
 
 - `RefreshUse` lists the token endpoints the value may be sent to, and is fixed at creation. A secret without it is reveal-only and cannot be referenced from a refresh.
 - `RefreshConfig.MaterialSecrets` maps material keys to secret names. Every key must also be in `SecretMaterialKeys`, so a gateway older than v0.1.10 rejects the request instead of ignoring the references. `refresh_token` cannot come from a secret, and AWS STS refresh cannot reference secrets yet.
 - `DeleteAsync` fails with `Conflict` while a refresh references the secret, and a workspace cannot be deleted while it holds secrets. `Providers.Refresh.InlineSecretsAsync` copies the referenced values into the provider's own refresh material and drops the references.
-- `RevealAsync` returns the value only to an operator mTLS client (`OU=operator`) on a gateway that also sets `reveal_enabled = true`, and every call is audited. <xref:OpenShell.SecretSpec>, <xref:OpenShell.SecretUpdate>, and <xref:OpenShell.SecretValue> never print values.
+- `RevealAsync` returns the value only to an operator mTLS client (`OU=operator`) on a gateway that also sets `enable_secret_reveal = true`, and every call is audited. <xref:OpenShell.SecretSpec>, <xref:OpenShell.SecretUpdate>, and <xref:OpenShell.SecretValue> never print values.

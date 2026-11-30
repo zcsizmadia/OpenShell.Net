@@ -140,7 +140,7 @@ Reviewed on 2026-11-30 against the ai-openshell/OpenShell v0.1.10 release (100 c
   the operator-only `RevealSecret`, `InlineProviderRefreshSecrets`, and `material_secrets` on refresh configure and
   status. The Rust SDK has only the raw client; here they are curated as `IOpenShellClient.Secrets`,
   `RefreshConfig.MaterialSecrets`, `RefreshStatus.MaterialSecrets`, and `IProviderRefreshClient.InlineSecretsAsync`
-  (#107). The Integration workflow's gateway enables them (`[openshell.gateway.workspace_secrets] enabled = true`).
+  (#107). The Integration workflow's gateway enables them (`enable_workspace_secrets = true`).
 - Application origins (upstream PR 4956): `SandboxResponse` adds `application_service_urls` and
   `gateway_service_urls`, and `ServiceEndpointResponse` adds `application_url` and `gateway_url`; `url` becomes the
   preferred of the two. Surfaced on `Sandbox` and `ServiceEndpoint`, as the Rust SDK does.

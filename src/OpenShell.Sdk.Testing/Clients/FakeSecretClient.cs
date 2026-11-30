@@ -32,11 +32,23 @@ public sealed partial class FakeGateway
         SecretStore.TryGetValue(new Key(workspace, name), out var entry) ? entry : throw NotFound("secret", name);
 
     /// <summary>The gateway's refresh-use endpoint rule: absolute https URLs, or http URLs for loopback hosts.</summary>
-    internal static bool IsAllowedEndpoint(string endpoint) =>
-        Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttps
-            || (uri.Scheme == Uri.UriSchemeHttp
-                && (uri.IsLoopback || (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && IPAddress.IsLoopback(ip)))));
+    internal static bool IsAllowedEndpoint(string endpoint)
+    {
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttps)
+        {
+            return true;
+        }
+
+        return uri.Scheme == Uri.UriSchemeHttp && IsLoopbackHost(uri);
+    }
+
+    private static bool IsLoopbackHost(Uri uri) =>
+        uri.IsLoopback || (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && IPAddress.IsLoopback(ip));
 }
 
 internal sealed class FakeSecretClient(FakeGateway gateway, string workspace) : ISecretClient
