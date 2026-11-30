@@ -258,6 +258,8 @@ internal sealed class RefreshEntry
     public DateTimeOffset? LastRefreshAt { get; set; }
 
     public int Rotations { get; set; }
+
+    public Dictionary<string, string> MaterialSecrets { get; set; } = [with(StringComparer.Ordinal)];
 }
 
 internal sealed class StagedRootfs
@@ -269,4 +271,27 @@ internal sealed class StagedRootfs
     public byte[]? Content { get; set; }
 
     public bool Consumed { get; set; }
+}
+
+internal sealed class SecretEntry
+{
+    public required string Id { get; init; }
+
+    public required string Name { get; init; }
+
+    public required string Workspace { get; init; }
+
+    public required string Value { get; set; }
+
+    public string Description { get; set; } = "";
+
+    public IReadOnlyList<string>? AllowedEndpoints { get; init; }
+
+    public Dictionary<string, string> Labels { get; set; } = [with(StringComparer.Ordinal)];
+
+    public ulong ResourceVersion { get; set; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset ValueUpdatedAt { get; set; }
 }

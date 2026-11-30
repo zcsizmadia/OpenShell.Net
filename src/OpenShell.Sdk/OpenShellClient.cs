@@ -41,6 +41,9 @@ public interface IOpenShellClient : IDisposable
     /// <summary>Providers, profiles and credential refresh.</summary>
     IProviderClient Providers { get; }
 
+    /// <summary>Workspace secrets: shared provider refresh material (v0.1.10; needs <c>enable_workspace_secrets</c>).</summary>
+    ISecretClient Secrets { get; }
+
     /// <summary>Provider attachment and readiness for sandboxes.</summary>
     ISandboxProviderClient SandboxProviders { get; }
 
@@ -90,6 +93,7 @@ public sealed class OpenShellClient : IOpenShellClient
         Policy = new PolicyClient(core, workspace);
         Watch = new SandboxWatchClient(core, workspace);
         Providers = new ProviderClient(core, workspace);
+        Secrets = new SecretClient(core, workspace);
         SandboxProviders = new SandboxProviderClient(core, workspace);
         Services = new ServiceClient(core, workspace);
         ServiceDiscovery = new ServiceDiscoveryClient(core, workspace);
@@ -130,6 +134,9 @@ public sealed class OpenShellClient : IOpenShellClient
 
     /// <inheritdoc />
     public IProviderClient Providers { get; }
+
+    /// <inheritdoc />
+    public ISecretClient Secrets { get; }
 
     /// <inheritdoc />
     public ISandboxProviderClient SandboxProviders { get; }

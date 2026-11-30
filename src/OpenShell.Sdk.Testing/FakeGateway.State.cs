@@ -28,6 +28,8 @@ public sealed partial class FakeGateway
 
     internal Dictionary<SubKey, RefreshEntry> Refreshes { get; } = [];
 
+    internal Dictionary<Key, SecretEntry> SecretStore { get; } = [];
+
     internal Dictionary<string, StagedRootfs> StagedSlots { get; } = [with(StringComparer.Ordinal)];
 
     internal Dictionary<Key, SortedDictionary<string, byte[]>> Files { get; } = [];

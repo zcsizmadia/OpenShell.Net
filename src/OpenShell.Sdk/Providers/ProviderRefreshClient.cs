@@ -61,6 +61,9 @@ public sealed record RefreshStatus
 
     /// <summary>Time of the last error.</summary>
     public DateTimeOffset? LastErrorAt { get; init; }
+
+    /// <summary>Material keys supplied by workspace secrets, mapped to the secret names (v0.1.10).</summary>
+    public IReadOnlyDictionary<string, string> MaterialSecrets { get; init; } = Sandbox.EmptyMap;
 }
 
 /// <summary>Configures gateway-owned refresh for a credential.</summary>
@@ -78,8 +81,19 @@ public sealed record RefreshConfig
     /// <summary>Strategy inputs. Treated as secret: never printed by <see cref="ToString"/>.</summary>
     public IReadOnlyDictionary<string, string> Material { get; init; } = Sandbox.EmptyMap;
 
-    /// <summary>Additional material names to store as secrets; each must be present in <see cref="Material"/>.</summary>
+    /// <summary>
+    /// Additional material names to store as secrets; each must be present in <see cref="Material"/> or
+    /// <see cref="MaterialSecrets"/>.
+    /// </summary>
     public IReadOnlyList<string>? SecretMaterialKeys { get; init; }
+
+    /// <summary>
+    /// Secret material supplied by workspace secrets in the same workspace (v0.1.10): each key is a material key and
+    /// each value names a <see cref="Secret"/> with <see cref="Secret.RefreshUse"/>. Every key must also be listed in
+    /// <see cref="SecretMaterialKeys"/>, so gateways that predate workspace secrets reject the request instead of
+    /// ignoring the references.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? MaterialSecrets { get; init; }
 
     /// <summary>Current credential expiration, when known.</summary>
     public DateTimeOffset? ExpiresAt { get; init; }
@@ -89,7 +103,7 @@ public sealed record RefreshConfig
 
     /// <summary>Describes the configuration without printing refresh material.</summary>
     public override string ToString() =>
-        $"RefreshConfig {{ Provider = {Provider}, CredentialKey = {CredentialKey}, Strategy = {Strategy}, MaterialKeys = [{string.Join(", ", Material.Keys)}] }}";
+        $"RefreshConfig {{ Provider = {Provider}, CredentialKey = {CredentialKey}, Strategy = {Strategy}, MaterialKeys = [{string.Join(", ", Material.Keys)}], MaterialSecrets = [{string.Join(", ", (MaterialSecrets ?? Sandbox.EmptyMap).Select(kv => kv.Key + " = " + kv.Value))}] }}";
 }
 
 /// <summary>Gateway-owned credential refresh operations.</summary>
@@ -106,6 +120,12 @@ public interface IProviderRefreshClient
 
     /// <summary>Deletes refresh configuration.</summary>
     ValueTask<DeletionResult> DeleteAsync(string provider, string credentialKey, DeleteOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Copies each workspace secret referenced by one credential's refresh configuration into provider-owned refresh
+    /// material and removes the references (v0.1.10). Other material, including a rotated refresh token, is kept.
+    /// </summary>
+    ValueTask<RefreshStatus> InlineSecretsAsync(string provider, string credentialKey, string? requestId = null, CancellationToken cancellationToken = default);
 }
 
 internal sealed class ProviderRefreshClient(ClientCore core, string workspace) : IProviderRefreshClient
@@ -139,6 +159,8 @@ internal sealed class ProviderRefreshClient(ClientCore core, string workspace) :
         {
             request.SecretMaterialKeys.AddRange(secrets);
         }
+
+        SandboxMapping.AddAll(request.MaterialSecrets, config.MaterialSecrets);
 
         if (config.ExpiresAt is { } expires)
         {
@@ -180,6 +202,21 @@ internal sealed class ProviderRefreshClient(ClientCore core, string workspace) :
         return ProviderMapping.ToDeletion(response.Outcome);
     }
 
+    public async ValueTask<RefreshStatus> InlineSecretsAsync(string provider, string credentialKey, string? requestId = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(credentialKey);
+        var request = new Wire.InlineProviderRefreshSecretsRequest
+        {
+            WorkspaceScope = ClientCore.Scope(workspace),
+            Provider = provider,
+            CredentialKey = credentialKey,
+            RequestId = requestId ?? "",
+        };
+        var response = await core.UnaryAsync(o => core.Grpc.InlineProviderRefreshSecretsAsync(request, o), cancellationToken).ConfigureAwait(false);
+        return ToDomain(response.Status);
+    }
+
     private static RefreshStatus ToDomain(Wire.ProviderCredentialRefreshStatus s) => new()
     {
         Provider = s.Provider,
@@ -195,5 +232,6 @@ internal sealed class ProviderRefreshClient(ClientCore core, string workspace) :
         FailureCode = s.FailureCode,
         ProviderErrorSubtype = s.ProviderErrorSubtype,
         LastErrorAt = ProviderMapping.ToTime(s.LastErrorTime),
+        MaterialSecrets = SandboxMapping.Copy(s.MaterialSecrets),
     };
 }

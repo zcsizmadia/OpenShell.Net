@@ -60,6 +60,20 @@ public sealed record FakeGatewayOptions
     public Uri? ApplicationBaseUrl { get; init; }
 
     /// <summary>
+    /// Whether the gateway serves workspace secrets (<c>enable_workspace_secrets</c>, off by default on a real gateway).
+    /// When <see langword="false"/>, secret calls and refresh references to secrets fail with
+    /// <see cref="OpenShellErrorKind.Conflict"/>.
+    /// </summary>
+    public bool WorkspaceSecretsEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Whether <see cref="ISecretClient.RevealAsync"/> succeeds (<c>enable_secret_reveal</c>, off by default on a real
+    /// gateway, which also requires an operator mTLS identity that the fake does not model). When
+    /// <see langword="false"/>, reveal fails with <see cref="OpenShellErrorKind.PermissionDenied"/>.
+    /// </summary>
+    public bool SecretRevealEnabled { get; init; } = true;
+
+    /// <summary>
     /// How long a sandbox deletion takes. Zero deletes immediately and reports <see cref="DeletionOutcome.Completed"/>;
     /// a positive delay reports <see cref="DeletionOutcome.Accepted"/> and removes the sandbox after the delay.
     /// </summary>

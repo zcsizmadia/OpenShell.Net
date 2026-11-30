@@ -256,10 +256,13 @@ internal sealed class FakeProviderRefreshClient(FakeGateway gateway, string work
                 throw FakeGateway.Invalid("a refresh strategy is required");
             }
 
-            if (config.SecretMaterialKeys?.FirstOrDefault(k => !config.Material.ContainsKey(k)) is { } missing)
+            var references = config.MaterialSecrets ?? Sandbox.EmptyMap;
+            if (config.SecretMaterialKeys?.FirstOrDefault(k => !config.Material.ContainsKey(k) && !references.ContainsKey(k)) is { } missing)
             {
-                throw FakeGateway.Invalid($"secret material key '{missing}' is not present in the material");
+                throw FakeGateway.Invalid($"secret material key '{missing}' is not present in the material or the material secrets");
             }
+
+            ValidateReferences(config, references);
 
             var entry = new RefreshEntry
             {
@@ -268,6 +271,7 @@ internal sealed class FakeProviderRefreshClient(FakeGateway gateway, string work
                 CredentialKey = config.CredentialKey,
                 Strategy = config.Strategy,
                 ExpiresAt = config.ExpiresAt,
+                MaterialSecrets = new Dictionary<string, string>(references, StringComparer.Ordinal),
             };
             gateway.Refreshes[new SubKey(workspace, provider.Name, config.CredentialKey)] = entry;
             return ToStatus(entry, "configured");
@@ -306,6 +310,62 @@ internal sealed class FakeProviderRefreshClient(FakeGateway gateway, string work
         }));
     }
 
+    public ValueTask<RefreshStatus> InlineSecretsAsync(string provider, string credentialKey, string? requestId = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(credentialKey);
+        return ValueTask.FromResult(gateway.Run("ProviderRefresh.InlineSecrets", workspace, provider, cancellationToken, () =>
+        {
+            _ = gateway.FindProvider(workspace, provider);
+            if (!gateway.Refreshes.TryGetValue(new SubKey(workspace, provider, credentialKey), out var entry))
+            {
+                throw FakeGateway.NotFound("credential refresh", credentialKey);
+            }
+
+            // Values are copied into provider-owned material; the fake keeps no material, so dropping the references is enough.
+            entry.MaterialSecrets.Clear();
+            return ToStatus(entry, "configured");
+        }));
+    }
+
+    private void ValidateReferences(RefreshConfig config, IReadOnlyDictionary<string, string> references)
+    {
+        if (references.Count == 0)
+        {
+            return;
+        }
+
+        gateway.RequireWorkspaceSecrets();
+        if (config.Strategy == RefreshStrategy.AwsStsAssumeRole)
+        {
+            throw FakeGateway.Invalid("aws_sts_assume_role refresh cannot reference workspace secrets");
+        }
+
+        foreach (var (key, secretName) in references)
+        {
+            if (key == "refresh_token")
+            {
+                throw FakeGateway.Invalid("refresh_token cannot be supplied by a workspace secret");
+            }
+
+            if (config.SecretMaterialKeys?.Contains(key) != true)
+            {
+                throw FakeGateway.Invalid($"material secret key '{key}' must also be listed in secret_material_keys");
+            }
+
+            if (config.Material.ContainsKey(key))
+            {
+                throw FakeGateway.Invalid($"material key '{key}' is supplied both inline and by a workspace secret");
+            }
+
+            var secret = gateway.FindSecret(workspace, secretName);
+            if (secret.AllowedEndpoints is null)
+            {
+                throw FakeGateway.Invalid($"secret '{secretName}' is reveal-only and cannot supply refresh material");
+            }
+        }
+    }
+
     private static RefreshStatus ToStatus(RefreshEntry e, string status) => new()
     {
         Provider = e.Provider,
@@ -315,6 +375,7 @@ internal sealed class FakeProviderRefreshClient(FakeGateway gateway, string work
         Status = status,
         ExpiresAt = e.ExpiresAt,
         LastRefreshAt = e.LastRefreshAt,
+        MaterialSecrets = new Dictionary<string, string>(e.MaterialSecrets, StringComparer.Ordinal),
     };
 }
 

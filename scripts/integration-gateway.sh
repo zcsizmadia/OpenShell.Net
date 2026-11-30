@@ -204,6 +204,8 @@ config="$workdir/gateway.toml"
   # Lets the tests change a stopped sandbox in place (UpdateSandbox); upstream leaves it off by default.
   printf 'enable_sandbox_updates = true\n'
   printf 'guest_tls_ca = %s\n\n' "$(toml_string "$pki/ca.crt")"
+  # Lets the tests manage workspace secrets (v0.1.10); upstream leaves them off by default. Reveal stays off.
+  printf '[openshell.gateway.workspace_secrets]\nenabled = true\n\n'
   printf '[openshell.gateway.gateway_jwt]\n'
   printf 'signing_key_path = %s\n' "$(toml_string "$jwt/signing.pem")"
   printf 'public_key_path = %s\n' "$(toml_string "$jwt/public.pem")"

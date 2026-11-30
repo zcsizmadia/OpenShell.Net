@@ -56,6 +56,11 @@ internal sealed class FakeWorkspaceClient(FakeGateway gateway) : IWorkspaceClien
         return ValueTask.FromResult(gateway.Run("Workspaces.Delete", "", name, cancellationToken, () =>
         {
             gateway.Workspaces.TryGetValue(name, out var entry);
+            if (entry is not null && gateway.SecretStore.Keys.Any(k => k.Workspace == name))
+            {
+                throw FakeGateway.Conflict($"workspace '{name}' still has secrets; delete them first");
+            }
+
             return FakeGateway.DeleteResult(entry is not null, options, "workspace", name, () => Remove(entry!), entry?.Id);
         }));
     }
