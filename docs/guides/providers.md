@@ -12,7 +12,8 @@ A provider holds the credentials and configuration for an external service (a so
 | `client.Providers` (<xref:OpenShell.IProviderClient>) | Create, get, list, update, delete, and ensure providers; export runtime credentials. |
 | `client.SandboxProviders` (<xref:OpenShell.ISandboxProviderClient>) | Attach and detach providers, and wait until a sandbox has installed them. |
 | `client.Providers.Profiles` (<xref:OpenShell.IProviderProfileClient>) | List, get, import, update, lint, and delete profiles. |
-| `client.Providers.Refresh` (<xref:OpenShell.IProviderRefreshClient>) | Gateway-owned credential refresh: status, configure, rotate, delete. |
+| `client.Providers.Refresh` (<xref:OpenShell.IProviderRefreshClient>) | Gateway-owned credential refresh: status, configure, rotate, delete, inline secrets. |
+| `client.Secrets` (<xref:OpenShell.ISecretClient>) | Workspace secrets shared as refresh material: create, get, list, update, delete, reveal. |
 
 ## Create and list providers
 
@@ -63,3 +64,16 @@ A stable placeholder needs at least one environment variable (`EnvVars`), and ca
 For credentials the gateway refreshes itself (for example OAuth2 tokens), `Refresh` reads the state of each credential, configures the strategy, forces a rotation, and removes the configuration.
 
 [!code-csharp[](../snippets/Providers.cs#Refresh)]
+
+Refresh strategies include the OAuth2 grants, Google service account JWTs, AWS STS, and, from OpenShell v0.1.10, GitHub App installation tokens (`RefreshStrategy.GitHubAppInstallation`): the gateway signs an app JWT and mints a scoped installation token, so the workload never sees the app's private key.
+
+## Workspace secrets
+
+A workspace secret (`client.Secrets`, <xref:OpenShell.ISecretClient>, new in OpenShell v0.1.10) stores a value once, such as an OAuth client secret, for many providers' refresh configuration to reference. OpenShell never injects secrets into sandboxes, and get and list never return their values. The gateway serves them only when it sets `[openshell.gateway.workspace_secrets] enabled = true`; otherwise the calls fail with `Conflict`.
+
+[!code-csharp[](../snippets/Providers.cs#Secrets)]
+
+- `RefreshUse` lists the token endpoints the value may be sent to, and is fixed at creation. A secret without it is reveal-only and cannot be referenced from a refresh.
+- `RefreshConfig.MaterialSecrets` maps material keys to secret names. Every key must also be in `SecretMaterialKeys`, so a gateway older than v0.1.10 rejects the request instead of ignoring the references. `refresh_token` cannot come from a secret, and AWS STS refresh cannot reference secrets yet.
+- `DeleteAsync` fails with `Conflict` while a refresh references the secret, and a workspace cannot be deleted while it holds secrets. `Providers.Refresh.InlineSecretsAsync` copies the referenced values into the provider's own refresh material and drops the references.
+- `RevealAsync` returns the value only to an operator mTLS client (`OU=operator`) on a gateway that also sets `reveal_enabled = true`, and every call is audited. <xref:OpenShell.SecretSpec>, <xref:OpenShell.SecretUpdate>, and <xref:OpenShell.SecretValue> never print values.

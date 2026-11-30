@@ -29,12 +29,13 @@ The package version is the NVIDIA OpenShell release the SDK is built from, with 
 | `0.1.8` | `v0.1.8` |
 | `0.1.8.1`, `0.1.8.2`, ... | `v0.1.8`, with SDK fixes and additions |
 | `0.1.9` | `v0.1.9` |
+| `0.1.10` | `v0.1.10` |
 
-So `OpenShell.Net 0.1.9.x` pairs with an OpenShell 0.1.9 gateway. While OpenShell is at 0.x, an SDK-only release can also change the SDK's API; the release notes say so. The assembly metadata `OpenShellUpstreamRelease` records the release at run time.
+So `OpenShell.Net 0.1.10.x` pairs with an OpenShell 0.1.10 gateway. While OpenShell is at 0.x, an SDK-only release can also change the SDK's API; the release notes say so. The assembly metadata `OpenShellUpstreamRelease` records the release at run time.
 
 ## Parity
 
-Built from NVIDIA OpenShell v0.1.9, the client covers all 67 user-facing gateway RPCs plus the `SandboxUpdates` and `ServiceDiscovery` services, and targets the union of the Go, Rust, TypeScript, and Python SDKs. It is integration-tested against a real v0.1.9 gateway in CI. See the [feature parity summary](https://zcsizmadia.github.io/OpenShell.Net/guides/parity.html) and [`PARITY.md`](https://github.com/zcsizmadia/OpenShell.Net/blob/main/PARITY.md) for details.
+Built from NVIDIA OpenShell v0.1.10, the client covers all 74 user-facing gateway RPCs plus the `SandboxUpdates` and `ServiceDiscovery` services, and targets the union of the Go, Rust, TypeScript, and Python SDKs. It is integration-tested against a real v0.1.10 gateway in CI. See the [feature parity summary](https://zcsizmadia.github.io/OpenShell.Net/guides/parity.html) and [`PARITY.md`](https://github.com/zcsizmadia/OpenShell.Net/blob/main/PARITY.md) for details.
 
 ## Install
 

@@ -149,4 +149,31 @@ internal static class Providers
         await client.Providers.Refresh.RotateAsync("my-graph", "MS_GRAPH_ACCESS_TOKEN");
         #endregion
     }
+
+    internal static async Task SecretsAsync(IOpenShellClient client, string clientSecret)
+    {
+        #region Secrets
+        // Store the OAuth client secret once; only the listed token endpoint may receive it.
+        await client.Secrets.CreateAsync("graph-client-secret", new SecretSpec
+        {
+            Value = clientSecret,
+            Description = "Shared Microsoft Graph client secret",
+            RefreshUse = new SecretRefreshUse(["https://login.microsoftonline.com/contoso/oauth2/v2.0/token"]),
+        });
+
+        // Every provider that refreshes with it references the secret instead of holding a copy.
+        await client.Providers.Refresh.ConfigureAsync(new RefreshConfig
+        {
+            Provider = "my-graph",
+            CredentialKey = "MS_GRAPH_ACCESS_TOKEN",
+            Strategy = RefreshStrategy.OAuth2ClientCredentials,
+            Material = new Dictionary<string, string> { ["client_id"] = "00000000-0000-0000-0000-000000000000" },
+            MaterialSecrets = new Dictionary<string, string> { ["client_secret"] = "graph-client-secret" },
+            SecretMaterialKeys = ["client_secret"],
+        });
+
+        // Rotating the secret reaches every referencing provider at its next refresh.
+        await client.Secrets.UpdateAsync("graph-client-secret", new SecretUpdate { Value = clientSecret + "-rotated" });
+        #endregion
+    }
 }

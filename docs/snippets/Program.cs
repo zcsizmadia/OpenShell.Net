@@ -51,6 +51,21 @@ await Run("Sandboxes", async () =>
     Check((await fake.Sandboxes.List().ToListAsync()).Select(s => s.Name).SequenceEqual(["agent-2"]), "agent-1 was not deleted");
 });
 
+await Run("Providers.Secrets", async () =>
+{
+    using var fake = new FakeOpenShellClient();
+    await fake.Providers.CreateAsync(new Provider
+    {
+        Name = "my-graph",
+        Type = "msgraph",
+        Credentials = new Dictionary<string, string> { ["MS_GRAPH_ACCESS_TOKEN"] = "placeholder" },
+    });
+    await Providers.SecretsAsync(fake, "client-secret");
+    var status = (await fake.Providers.Refresh.GetStatusAsync("my-graph")).Single();
+    Check(status.MaterialSecrets["client_secret"] == "graph-client-secret", "the refresh does not reference the secret");
+    Check((await fake.Secrets.RevealAsync("graph-client-secret")).Value == "client-secret-rotated", "the secret was not rotated");
+});
+
 await Run("ExecAndStreaming", async () =>
 {
     using var fake = new FakeOpenShellClient();
