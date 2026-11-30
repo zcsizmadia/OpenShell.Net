@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
 [![NuGet](https://img.shields.io/nuget/v/OpenShell.Net?logo=nuget&label=NuGet)](https://www.nuget.org/packages/OpenShell.Net)
 [![Release](https://img.shields.io/github/v/release/zcsizmadia/OpenShell.Net?include_prereleases&sort=semver&label=release)](https://github.com/zcsizmadia/OpenShell.Net/releases)
 [![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%2010.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![NVIDIA OpenShell](https://img.shields.io/badge/NVIDIA%20OpenShell-v0.1.9-76B900?logo=nvidia)](https://github.com/ai-openshell/OpenShell/releases/tag/v0.1.9)
+[![NVIDIA OpenShell](https://img.shields.io/badge/NVIDIA%20OpenShell-v0.1.10-76B900?logo=nvidia)](https://github.com/ai-openshell/OpenShell/releases/tag/v0.1.10)
 [![License](https://img.shields.io/github/license/zcsizmadia/OpenShell.Net)](https://github.com/zcsizmadia/OpenShell.Net/blob/main/LICENSE)
 
 .NET client for the [NVIDIA OpenShell](https://github.com/ai-openshell/OpenShell) gateway. It targets `net8.0` and `net10.0` (apps on .NET 11 use the `net10.0` build, and the tests also run on .NET 11), is trimming and AOT compatible, and exposes a curated, async API over the gateway's gRPC contract.
