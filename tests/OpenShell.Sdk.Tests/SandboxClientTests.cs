@@ -20,6 +20,8 @@ public class SandboxClientTests
         Wire.CreateSandboxRequest? seen = null;
         var response = Reply("sb", Wire.SandboxPhase.Provisioning);
         response.ServiceUrls["web"] = "https://web.example.com";
+        response.ApplicationServiceUrls["web"] = "https://ws--sb--web.apps.example.com:8443";
+        response.GatewayServiceUrls["web"] = "https://gw.example.com/services/ws/sb/web";
         response.Sandbox.Metadata.Labels["l"] = "1";
         response.Sandbox.Metadata.Annotations["a"] = "2";
         response.Sandbox.Metadata.ResourceVersion = 4;
@@ -76,6 +78,8 @@ public class SandboxClientTests
         await Assert.That(sandbox.CreatedAt).IsEqualTo(DateTimeOffset.UnixEpoch.AddDays(1));
         await Assert.That(sandbox.DeletedAt).IsEqualTo(DateTimeOffset.UnixEpoch.AddDays(2));
         await Assert.That(sandbox.ServiceUrls["web"]).IsEqualTo("https://web.example.com");
+        await Assert.That(sandbox.ApplicationServiceUrls["web"]).IsEqualTo("https://ws--sb--web.apps.example.com:8443");
+        await Assert.That(sandbox.GatewayServiceUrls["web"]).IsEqualTo("https://gw.example.com/services/ws/sb/web");
         await Assert.That(sandbox.HostKeyFingerprint).IsEqualTo("SHA256:abc");
         await Assert.That(sandbox.Image).IsEqualTo("py:3");
         await Assert.That(sandbox.ExitCode).IsEqualTo(3);

@@ -24,6 +24,7 @@ public class ProviderRefreshTests
         FailureCode = "oauth_invalid_grant",
         ProviderErrorSubtype = "expired",
         LastErrorTime = Timestamp.FromDateTimeOffset(DateTimeOffset.UnixEpoch.AddMinutes(2)),
+        MaterialSecrets = { ["client_secret"] = "oauth" },
     };
 
     [Test]
@@ -60,6 +61,59 @@ public class ProviderRefreshTests
         await Assert.That(s.LastErrorAt).IsEqualTo(DateTimeOffset.UnixEpoch.AddMinutes(2));
         await Assert.That(statuses[1].NextRefreshAt).IsNull();
         await Assert.That(statuses[1].ExpiresAt).IsNull();
+        await Assert.That(s.MaterialSecrets["client_secret"]).IsEqualTo("oauth");
+        await Assert.That(statuses[1].MaterialSecrets.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Configure_sends_material_secret_references()
+    {
+        Wire.ConfigureProviderRefreshRequest? seen = null;
+        var invoker = new FakeCallInvoker().Unary<Wire.ConfigureProviderRefreshRequest, Wire.ConfigureProviderRefreshResponse>("ConfigureProviderRefresh", r =>
+        {
+            seen = r;
+            return new Wire.ConfigureProviderRefreshResponse { Status = WireStatus() };
+        });
+        using var client = ClientTests.NewClient(invoker);
+
+        var config = new RefreshConfig
+        {
+            Provider = "gh",
+            CredentialKey = "TOKEN",
+            Strategy = RefreshStrategy.GitHubAppInstallation,
+            Material = new Dictionary<string, string> { ["app_id"] = "1" },
+            MaterialSecrets = new Dictionary<string, string> { ["private_key"] = "gh-app-key" },
+            SecretMaterialKeys = ["private_key"],
+        };
+        await client.Providers.Refresh.ConfigureAsync(config);
+
+        await Assert.That(seen!.Strategy).IsEqualTo(Wire.ProviderCredentialRefreshStrategy.GithubAppInstallation);
+        await Assert.That(seen.MaterialSecrets["private_key"]).IsEqualTo("gh-app-key");
+        await Assert.That(seen.SecretMaterialKeys).IsEquivalentTo(new[] { "private_key" });
+        await Assert.That(config.ToString()).Contains("private_key = gh-app-key");
+    }
+
+    [Test]
+    public async Task InlineSecrets_forwards_request()
+    {
+        Wire.InlineProviderRefreshSecretsRequest? seen = null;
+        var invoker = new FakeCallInvoker().Unary<Wire.InlineProviderRefreshSecretsRequest, Wire.InlineProviderRefreshSecretsResponse>("InlineProviderRefreshSecrets", r =>
+        {
+            seen = r;
+            return new Wire.InlineProviderRefreshSecretsResponse { Status = WireStatus() };
+        });
+        using var client = ClientTests.NewClient(invoker, "ws");
+
+        var status = await client.Providers.Refresh.InlineSecretsAsync("gh", "TOKEN", "r");
+        await client.Providers.Refresh.InlineSecretsAsync("gh", "TOKEN");
+
+        await Assert.That(seen!.WorkspaceScope.Workspace).IsEqualTo("ws");
+        await Assert.That(seen.Provider).IsEqualTo("gh");
+        await Assert.That(seen.CredentialKey).IsEqualTo("TOKEN");
+        await Assert.That(seen.RequestId).IsEqualTo("");
+        await Assert.That(status.CredentialKey).IsEqualTo("TOKEN");
+        await Assert.That(async () => await client.Providers.Refresh.InlineSecretsAsync(" ", "k")).Throws<ArgumentException>();
+        await Assert.That(async () => await client.Providers.Refresh.InlineSecretsAsync("p", " ")).Throws<ArgumentException>();
     }
 
     [Test]
@@ -126,6 +180,7 @@ public class ProviderRefreshTests
 
         await Assert.That(seen!.ExpirationTime).IsNull();
         await Assert.That(seen.SecretMaterialKeys.Count).IsEqualTo(0);
+        await Assert.That(seen.MaterialSecrets.Count).IsEqualTo(0);
         await Assert.That(seen.RequestId).IsEqualTo("");
     }
 

@@ -52,6 +52,28 @@ public sealed record FakeGatewayOptions
     public bool ServiceDiscoveryEnabled { get; init; } = true;
 
     /// <summary>
+    /// The gateway's application origin (<c>base_url</c> of the supervisor app listener, v0.1.10), for example
+    /// <c>https://apps.example.com:8443</c>. When set, domain services get an application URL
+    /// <c>scheme://workspace--sandbox[--service].host[:port]</c>, which becomes their preferred URL; the
+    /// gateway-routed URL stays available. Null (the default) models a gateway without an application origin.
+    /// </summary>
+    public Uri? ApplicationBaseUrl { get; init; }
+
+    /// <summary>
+    /// Whether the gateway serves workspace secrets (<c>enable_workspace_secrets</c>, off by default on a real gateway).
+    /// When <see langword="false"/>, secret calls and refresh references to secrets fail with
+    /// <see cref="OpenShellErrorKind.Conflict"/>.
+    /// </summary>
+    public bool WorkspaceSecretsEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Whether <see cref="ISecretClient.RevealAsync"/> succeeds (<c>enable_secret_reveal</c>, off by default on a real
+    /// gateway, which also requires an operator mTLS identity that the fake does not model). When
+    /// <see langword="false"/>, reveal fails with <see cref="OpenShellErrorKind.PermissionDenied"/>.
+    /// </summary>
+    public bool SecretRevealEnabled { get; init; } = true;
+
+    /// <summary>
     /// How long a sandbox deletion takes. Zero deletes immediately and reports <see cref="DeletionOutcome.Completed"/>;
     /// a positive delay reports <see cref="DeletionOutcome.Accepted"/> and removes the sandbox after the delay.
     /// </summary>

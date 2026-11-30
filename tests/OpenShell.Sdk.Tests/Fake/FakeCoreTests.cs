@@ -28,6 +28,7 @@ public class FakeCoreTests
         await Assert.That(client.Policy).IsNotNull();
         await Assert.That(client.Watch).IsNotNull();
         await Assert.That(client.Providers).IsNotNull();
+        await Assert.That(client.Secrets).IsNotNull();
         await Assert.That(client.SandboxProviders).IsNotNull();
         await Assert.That(client.Services).IsNotNull();
         await Assert.That(client.ServiceDiscovery).IsNotNull();

@@ -51,6 +51,7 @@ public sealed class FakeOpenShellClient : IOpenShellClient
         Policy = new FakePolicyClient(gateway, Workspace);
         Watch = new FakeWatchClient(gateway, Workspace);
         Providers = new FakeProviderClient(gateway, Workspace);
+        Secrets = new FakeSecretClient(gateway, Workspace);
         SandboxProviders = new FakeSandboxProviderClient(gateway, Workspace);
         Services = new FakeServiceClient(gateway, Workspace);
         ServiceDiscovery = new FakeServiceDiscoveryClient(gateway, Workspace);
@@ -94,6 +95,9 @@ public sealed class FakeOpenShellClient : IOpenShellClient
 
     /// <inheritdoc />
     public IProviderClient Providers { get; }
+
+    /// <inheritdoc />
+    public ISecretClient Secrets { get; }
 
     /// <inheritdoc />
     public ISandboxProviderClient SandboxProviders { get; }

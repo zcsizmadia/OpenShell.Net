@@ -26,8 +26,17 @@ public sealed record ServiceEndpoint
     /// <summary>How Authorization is treated toward the service.</summary>
     public ServiceAuthorizationMode AuthorizationMode { get; init; }
 
-    /// <summary>Public URL of the service.</summary>
+    /// <summary>
+    /// Preferred address of the service: <see cref="ApplicationUrl"/> when the gateway has an application origin
+    /// configured, otherwise <see cref="GatewayUrl"/>. A configured address does not establish readiness.
+    /// </summary>
     public string Url { get; init; } = "";
+
+    /// <summary>Configured public application address (v0.1.10); empty without an application origin. Preserve its port.</summary>
+    public string ApplicationUrl { get; init; } = "";
+
+    /// <summary>Gateway-routed address (v0.1.10), available alongside <see cref="ApplicationUrl"/>.</summary>
+    public string GatewayUrl { get; init; } = "";
 
     /// <summary>Optimistic-concurrency version.</summary>
     public ulong ResourceVersion { get; init; }
@@ -145,6 +154,8 @@ internal sealed class ServiceClient(ClientCore core, string workspace) : IServic
             Domain = e?.Domain ?? false,
             AuthorizationMode = e is null ? ServiceAuthorizationMode.Unspecified : (ServiceAuthorizationMode)(int)e.AuthorizationMode,
             Url = response.Url,
+            ApplicationUrl = response.ApplicationUrl,
+            GatewayUrl = response.GatewayUrl,
             ResourceVersion = e?.Metadata?.ResourceVersion ?? 0,
             CreatedAt = e?.Metadata?.CreatedTime?.ToDateTimeOffset(),
         };

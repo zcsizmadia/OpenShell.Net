@@ -12,8 +12,8 @@
 # Linux only (x86_64 or aarch64), with Docker, curl, openssl, and python3. It mirrors upstream's
 # e2e/with-docker-gateway.sh (host, non-container branch) at the tag in UPSTREAM_VERSION:
 #   - downloads the openshell-gateway release binary for that tag and verifies its SHA-256 checksum
-#     (falling back to the same binary in ghcr.io/nvidia/openshell/gateway:<version> if the download fails);
-#   - pulls ghcr.io/nvidia/openshell/{supervisor,sandbox}:<version> and the default sandbox image;
+#     (falling back to the same binary in quay.io/ai-openshell/gateway:<version> if the download fails);
+#   - pulls quay.io/ai-openshell/{supervisor,sandbox}:<version> and the default sandbox image;
 #   - generates the gateway PKI (`openshell-gateway generate-certs`) and the Ed25519 gateway JWT keys;
 #   - starts the gateway on 127.0.0.1 with TLS and mTLS client authentication, and waits for /healthz.
 #
@@ -30,7 +30,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 tag="$(tr -d '[:space:]' < "$root/UPSTREAM_VERSION")"
 version="${tag#v}"
-registry="ghcr.io/nvidia/openshell"
+registry="quay.io/ai-openshell"
 supervisor_image="$registry/supervisor:$version"
 sandbox_runtime_image="$registry/sandbox:$version"
 sandbox_image="${OPENSHELL_DOTNET_SDK_TEST_IMAGE:-nvcr.io/nvidia/base/ubuntu:24.04}"
@@ -203,6 +203,8 @@ config="$workdir/gateway.toml"
   printf '[openshell.gateway]\nlog_level = "info"\n'
   # Lets the tests change a stopped sandbox in place (UpdateSandbox); upstream leaves it off by default.
   printf 'enable_sandbox_updates = true\n'
+  # Lets the tests manage workspace secrets (v0.1.10); upstream leaves them off by default. Reveal stays off.
+  printf 'enable_workspace_secrets = true\n'
   printf 'guest_tls_ca = %s\n\n' "$(toml_string "$pki/ca.crt")"
   printf '[openshell.gateway.gateway_jwt]\n'
   printf 'signing_key_path = %s\n' "$(toml_string "$jwt/signing.pem")"

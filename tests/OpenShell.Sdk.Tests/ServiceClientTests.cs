@@ -13,6 +13,8 @@ public class ServiceClientTests
         new()
         {
             Url = url,
+            ApplicationUrl = url,
+            GatewayUrl = "https://gw.example.com/services/ws/sb/" + name,
             Endpoint = new Wire.ServiceEndpoint
             {
                 Name = name,
@@ -58,6 +60,8 @@ public class ServiceClientTests
         await Assert.That(endpoint.TargetPort).IsEqualTo(8080u);
         await Assert.That(endpoint.Domain).IsTrue();
         await Assert.That(endpoint.Url).IsEqualTo("https://svc.example.com");
+        await Assert.That(endpoint.ApplicationUrl).IsEqualTo("https://svc.example.com");
+        await Assert.That(endpoint.GatewayUrl).IsEqualTo("https://gw.example.com/services/ws/sb/web");
         await Assert.That(endpoint.AuthorizationMode).IsEqualTo(ServiceAuthorizationMode.BearerPassthrough);
         await Assert.That(endpoint.ResourceVersion).IsEqualTo(3ul);
         await Assert.That(endpoint.CreatedAt).IsEqualTo(DateTimeOffset.UnixEpoch.AddDays(1));

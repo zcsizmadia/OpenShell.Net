@@ -39,6 +39,8 @@ A service publishes a sandbox port through the gateway under a URL. Declare them
 
 `ExposeServiceOptions.Domain` publishes the service on its own domain. `AuthorizationMode` decides what happens to the caller's `Authorization` header: `Strip` (the default) removes it before forwarding, and `BearerPassthrough` forwards one valid bearer header unchanged. `Sandbox.ServiceUrls` lists the URLs of a sandbox's services.
 
+From OpenShell v0.1.10 a service can have two addresses. When the gateway has an application origin configured (the supervisor app listener's `base_url`), `ServiceEndpoint.ApplicationUrl` is the public application address, such as `https://workspace--sandbox--web.apps.example.com:8443`; keep its port. `ServiceEndpoint.GatewayUrl` is the gateway-routed alternative, and `Url` is the preferred one: the application URL when configured, otherwise the gateway URL. Sandbox creation returns the same split in `Sandbox.ApplicationServiceUrls` and `Sandbox.GatewayServiceUrls`. A configured address does not mean the service is installed or healthy. Kubernetes Helm deployments of v0.1.10 turn gateway routing off by default (`enable_gateway_service_routing`). <xref:OpenShell.Testing.FakeGatewayOptions.ApplicationBaseUrl?displayProperty=nameWithType> models an application origin in the fake.
+
 ### Service route discovery
 
 Ingress proxies and controllers can discover the routes that sandbox supervisors installed for a workspace through `client.ServiceDiscovery` (the `openshell.v1.ServiceDiscovery` service, new in OpenShell v0.1.9). `GetSnapshotAsync` reads them once; `WatchAsync` streams a full replacement snapshot first and again whenever the view changes, including lease renewals:
