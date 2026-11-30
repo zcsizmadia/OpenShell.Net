@@ -112,11 +112,19 @@ public sealed partial class FakeGateway
     internal Sandbox Project(SandboxEntry e)
     {
         var urls = new Dictionary<string, string>();
+        var applicationUrls = new Dictionary<string, string>();
+        var gatewayUrls = new Dictionary<string, string>();
         foreach (var service in Services.Values)
         {
             if (service.Workspace == e.Workspace && service.Sandbox == e.Name)
             {
-                urls[service.Name] = ServiceUrl(service);
+                var application = ApplicationUrl(service);
+                urls[service.Name] = application ?? ServiceUrl(service);
+                gatewayUrls[service.Name] = ServiceUrl(service);
+                if (application is not null)
+                {
+                    applicationUrls[service.Name] = application;
+                }
             }
         }
 
@@ -133,6 +141,8 @@ public sealed partial class FakeGateway
             CreatedAt = e.CreatedAt,
             DeletedAt = e.DeletedAt,
             ServiceUrls = urls,
+            ApplicationServiceUrls = applicationUrls,
+            GatewayServiceUrls = gatewayUrls,
             Conditions = [new SandboxCondition("Ready", ready ? "True" : "False", e.Phase.ToString(), "", e.CreatedAt)],
             ExitCode = e.ExitCode,
             CurrentPolicyVersion = e.PolicyVersion,
@@ -149,6 +159,19 @@ public sealed partial class FakeGateway
         return service.Domain
             ? $"https://{(service.Name.Length > 0 ? service.Name + "." : "")}{service.Sandbox}.fake.example.com"
             : $"https://fake.gateway.local/services/{service.Workspace}/{service.Sandbox}{suffix}";
+    }
+
+    /// <summary>The application URL of a domain service under <see cref="FakeGatewayOptions.ApplicationBaseUrl"/>, or null.</summary>
+    internal string? ApplicationUrl(ServiceEntry service)
+    {
+        if (Options.ApplicationBaseUrl is not { } origin || !service.Domain)
+        {
+            return null;
+        }
+
+        var label = $"{service.Workspace}--{service.Sandbox}{(service.Name.Length > 0 ? "--" + service.Name : "")}";
+        var port = origin.IsDefaultPort ? "" : ":" + origin.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return $"{origin.Scheme}://{label}.{origin.Host}{port}";
     }
 
     /// <summary>Marks a mutation: bumps the resource version and notifies watchers with a fresh snapshot.</summary>

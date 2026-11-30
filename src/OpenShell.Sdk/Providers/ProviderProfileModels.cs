@@ -43,6 +43,8 @@ public enum RefreshStrategy
     GoogleServiceAccountJwt = 5,
     /// <summary>AWS STS assume role.</summary>
     AwsStsAssumeRole = 6,
+    /// <summary>GitHub App installation token: the gateway signs an app JWT and mints a scoped installation token (v0.1.10).</summary>
+    GitHubAppInstallation = 7,
 }
 
 /// <summary>The OAuth2 grant used for a dynamically acquired credential.</summary>

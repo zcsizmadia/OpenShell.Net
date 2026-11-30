@@ -10,7 +10,11 @@ namespace OpenShell;
 internal static class SandboxMapping
 {
     public static Sandbox ToDomain(Wire.SandboxResponse response) =>
-        ToDomain(response.Sandbox, response.ServiceUrls);
+        ToDomain(response.Sandbox, response.ServiceUrls) with
+        {
+            ApplicationServiceUrls = Copy(response.ApplicationServiceUrls),
+            GatewayServiceUrls = Copy(response.GatewayServiceUrls),
+        };
 
     public static Sandbox ToDomain(Wire.Sandbox s, MapField<string, string>? serviceUrls = null)
     {

@@ -243,6 +243,32 @@ public class FakeServiceTests
         await Assert.That(listed.Select(s => s.Name)).IsEquivalentTo(new[] { "", "web" });
         await Assert.That(sandbox.ServiceUrls.Count).IsEqualTo(2);
         await Assert.That(deleted.Outcome).IsEqualTo(DeletionOutcome.Completed);
+        await Assert.That(web.GatewayUrl).IsEqualTo(web.Url);
+        await Assert.That(web.ApplicationUrl).IsEmpty();
+        await Assert.That(sandbox.ApplicationServiceUrls).IsEmpty();
+        await Assert.That(sandbox.GatewayServiceUrls[""]).IsEqualTo(unnamed.GatewayUrl);
+    }
+
+    [Test]
+    public async Task Application_base_url_gives_domain_services_an_application_url()
+    {
+        using var client = FakeCoreTests.New(new FakeGatewayOptions { ApplicationBaseUrl = new Uri("https://apps.example.com:8443") });
+        await client.Sandboxes.CreateAsync("a", FakeCoreTests.Spec());
+
+        var app = await client.Services.ExposeAsync("a", "ui", 3000, new ExposeServiceOptions { Domain = true });
+        var unnamed = await client.Services.ExposeAsync("a", "", 3001, new ExposeServiceOptions { Domain = true });
+        var routed = await client.Services.ExposeAsync("a", "api", 8080);
+        var sandbox = await client.Sandboxes.GetAsync("a");
+
+        await Assert.That(app.ApplicationUrl).IsEqualTo("https://default--a--ui.apps.example.com:8443");
+        await Assert.That(app.Url).IsEqualTo(app.ApplicationUrl);
+        await Assert.That(app.GatewayUrl).IsNotEqualTo(app.ApplicationUrl);
+        await Assert.That(unnamed.ApplicationUrl).IsEqualTo("https://default--a.apps.example.com:8443");
+        await Assert.That(routed.ApplicationUrl).IsEmpty();
+        await Assert.That(routed.Url).IsEqualTo(routed.GatewayUrl);
+        await Assert.That(sandbox.ServiceUrls["ui"]).IsEqualTo(app.ApplicationUrl);
+        await Assert.That(sandbox.ApplicationServiceUrls.Keys).IsEquivalentTo(new[] { "", "ui" });
+        await Assert.That(sandbox.GatewayServiceUrls.Count).IsEqualTo(3);
     }
 
     [Test]

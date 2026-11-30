@@ -103,7 +103,7 @@ public sealed partial class FakeGateway
         return service;
     }
 
-    internal static ServiceEndpoint ToEndpoint(ServiceEntry s) => new()
+    internal ServiceEndpoint ToEndpoint(ServiceEntry s) => new()
     {
         Name = s.Name,
         Sandbox = s.Sandbox,
@@ -111,7 +111,9 @@ public sealed partial class FakeGateway
         TargetPort = s.TargetPort,
         Domain = s.Domain,
         AuthorizationMode = s.AuthorizationMode,
-        Url = ServiceUrl(s),
+        Url = ApplicationUrl(s) ?? ServiceUrl(s),
+        ApplicationUrl = ApplicationUrl(s) ?? "",
+        GatewayUrl = ServiceUrl(s),
         ResourceVersion = s.ResourceVersion,
         CreatedAt = s.CreatedAt,
     };
@@ -129,7 +131,7 @@ internal sealed class FakeServiceClient(FakeGateway gateway, string workspace) :
             var entry = gateway.FindSandbox(workspace, sandbox);
             var service = gateway.AddService(entry, name, targetPort, options.Domain, options.AuthorizationMode);
             gateway.Touch(entry);
-            return FakeGateway.ToEndpoint(service);
+            return gateway.ToEndpoint(service);
         }));
     }
 
@@ -141,7 +143,7 @@ internal sealed class FakeServiceClient(FakeGateway gateway, string workspace) :
         {
             _ = gateway.FindSandbox(workspace, sandbox);
             return gateway.Services.TryGetValue(new SubKey(workspace, sandbox, name), out var service)
-                ? FakeGateway.ToEndpoint(service)
+                ? gateway.ToEndpoint(service)
                 : throw FakeGateway.NotFound("service", name);
         }));
     }
@@ -156,7 +158,7 @@ internal sealed class FakeServiceClient(FakeGateway gateway, string workspace) :
             return gateway.Services.Values
                 .Where(s => s.Workspace == workspace && s.Sandbox == sandbox)
                 .OrderBy(s => s.Name, StringComparer.Ordinal)
-                .Select(FakeGateway.ToEndpoint)
+                .Select(gateway.ToEndpoint)
                 .ToList();
         });
     }

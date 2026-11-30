@@ -52,6 +52,14 @@ public sealed record FakeGatewayOptions
     public bool ServiceDiscoveryEnabled { get; init; } = true;
 
     /// <summary>
+    /// The gateway's application origin (<c>base_url</c> of the supervisor app listener, v0.1.10), for example
+    /// <c>https://apps.example.com:8443</c>. When set, domain services get an application URL
+    /// <c>scheme://workspace--sandbox[--service].host[:port]</c>, which becomes their preferred URL; the
+    /// gateway-routed URL stays available. Null (the default) models a gateway without an application origin.
+    /// </summary>
+    public Uri? ApplicationBaseUrl { get; init; }
+
+    /// <summary>
     /// How long a sandbox deletion takes. Zero deletes immediately and reports <see cref="DeletionOutcome.Completed"/>;
     /// a positive delay reports <see cref="DeletionOutcome.Accepted"/> and removes the sandbox after the delay.
     /// </summary>

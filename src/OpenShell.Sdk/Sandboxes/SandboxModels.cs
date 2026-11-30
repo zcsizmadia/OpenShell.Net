@@ -192,8 +192,20 @@ public sealed record Sandbox
     /// <summary>Deletion time, when deletion is in progress.</summary>
     public DateTimeOffset? DeletedAt { get; init; }
 
-    /// <summary>Exposed service URLs by service name; the unnamed service uses the empty key.</summary>
+    /// <summary>
+    /// Exposed service URLs by service name; the unnamed service uses the empty key. From v0.1.10 each is the
+    /// application URL when the gateway has an application origin configured, otherwise the gateway-routed URL.
+    /// </summary>
     public IReadOnlyDictionary<string, string> ServiceUrls { get; init; } = EmptyMap;
+
+    /// <summary>
+    /// Configured public application addresses by service name (v0.1.10), returned by sandbox creation. They do not
+    /// establish that a service is installed or healthy. Empty when the gateway has no application origin.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ApplicationServiceUrls { get; init; } = EmptyMap;
+
+    /// <summary>Gateway-routed service addresses by service name (v0.1.10), returned by sandbox creation.</summary>
+    public IReadOnlyDictionary<string, string> GatewayServiceUrls { get; init; } = EmptyMap;
 
     /// <summary>Status conditions.</summary>
     public IReadOnlyList<SandboxCondition> Conditions { get; init; } = [];
