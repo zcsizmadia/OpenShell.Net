@@ -71,6 +71,12 @@ public class GatewayApiTests
         var exposed = await client.Services.ExposeAsync(sandbox.Name, "web", 18080, cancellationToken: cancellationToken);
         await Assert.That(exposed.Name).IsEqualTo("web");
         await Assert.That(exposed.TargetPort).IsEqualTo(18080u);
+        await Assert.That(exposed.BackendHttpVersion).IsEqualTo(ServiceBackendHttpVersion.Http1);
+
+        // HTTP/2 backends (v0.1.11) need the supervisor app listener, which the test gateway runs without.
+        var http2 = await Assert.That(async () => await client.Services.ExposeAsync(
+            sandbox.Name, "grpc", 50051, new ExposeServiceOptions { BackendHttpVersion = ServiceBackendHttpVersion.Http2 }, cancellationToken)).Throws<OpenShellException>();
+        await Assert.That(http2!.Kind).IsEqualTo(OpenShellErrorKind.Conflict);
 
         var fetched = await client.Services.GetAsync(sandbox.Name, "web", cancellationToken);
         await Assert.That(fetched.TargetPort).IsEqualTo(18080u);

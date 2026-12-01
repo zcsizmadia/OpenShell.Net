@@ -85,6 +85,27 @@ public class ServiceClientTests
     }
 
     [Test]
+    public async Task Expose_sends_and_maps_the_backend_http_version()
+    {
+        Wire.ExposeServiceRequest? seen = null;
+        var invoker = new FakeCallInvoker().Unary<Wire.ExposeServiceRequest, Wire.ServiceEndpointResponse>("ExposeService", r =>
+        {
+            seen = r;
+            var reply = Endpoint("grpc");
+            reply.Endpoint.BackendHttpVersion = Wire.ServiceBackendHttpVersion.Http2;
+            return reply;
+        });
+        using var client = ClientTests.NewClient(invoker);
+
+        var endpoint = await client.Services.ExposeAsync("sb", "grpc", 50051, new ExposeServiceOptions { BackendHttpVersion = ServiceBackendHttpVersion.Http2 });
+        await Assert.That(seen!.BackendHttpVersion).IsEqualTo(Wire.ServiceBackendHttpVersion.Http2);
+        await Assert.That(endpoint.BackendHttpVersion).IsEqualTo(ServiceBackendHttpVersion.Http2);
+
+        await client.Services.ExposeAsync("sb", "web", 80);
+        await Assert.That(seen.BackendHttpVersion).IsEqualTo(Wire.ServiceBackendHttpVersion.Unspecified);
+    }
+
+    [Test]
     public async Task Endpoint_without_metadata_has_safe_defaults()
     {
         var invoker = new FakeCallInvoker().Unary<Wire.GetServiceRequest, Wire.ServiceEndpointResponse>(

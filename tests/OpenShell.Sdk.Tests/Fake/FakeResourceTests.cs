@@ -272,6 +272,33 @@ public class FakeServiceTests
     }
 
     [Test]
+    public async Task Http2_backends_need_an_application_origin_and_have_no_gateway_url()
+    {
+        using var plain = FakeCoreTests.New();
+        await plain.Sandboxes.CreateAsync("a", FakeCoreTests.Spec());
+        var refused = await Assert.That(async () => await plain.Services.ExposeAsync(
+            "a", "grpc", 50051, new ExposeServiceOptions { BackendHttpVersion = ServiceBackendHttpVersion.Http2 })).Throws<OpenShellException>();
+        await Assert.That(refused!.Kind).IsEqualTo(OpenShellErrorKind.Conflict);
+        await Assert.That(async () => await plain.Services.ExposeAsync(
+            "a", "bad", 1, new ExposeServiceOptions { BackendHttpVersion = (ServiceBackendHttpVersion)9 })).Throws<OpenShellException>();
+        var web = await plain.Services.ExposeAsync("a", "web", 80);
+        await Assert.That(web.BackendHttpVersion).IsEqualTo(ServiceBackendHttpVersion.Http1);
+
+        using var client = FakeCoreTests.New(new FakeGatewayOptions { ApplicationBaseUrl = new Uri("https://apps.example.com") });
+        await client.Sandboxes.CreateAsync("a", FakeCoreTests.Spec());
+        var grpc = await client.Services.ExposeAsync(
+            "a", "grpc", 50051, new ExposeServiceOptions { Domain = true, BackendHttpVersion = ServiceBackendHttpVersion.Http2 });
+        var sandbox = await client.Sandboxes.GetAsync("a");
+
+        await Assert.That(grpc.BackendHttpVersion).IsEqualTo(ServiceBackendHttpVersion.Http2);
+        await Assert.That(grpc.GatewayUrl).IsEmpty();
+        await Assert.That(grpc.Url).IsEqualTo("https://default--a--grpc.apps.example.com");
+        await Assert.That(sandbox.GatewayServiceUrls.ContainsKey("grpc")).IsFalse();
+        await Assert.That(sandbox.ServiceUrls["grpc"]).IsEqualTo(grpc.Url);
+        await Assert.That((await client.Services.GetAsync("a", "grpc")).BackendHttpVersion).IsEqualTo(ServiceBackendHttpVersion.Http2);
+    }
+
+    [Test]
     public async Task Service_errors_are_typed()
     {
         using var client = await WithSandboxAsync();

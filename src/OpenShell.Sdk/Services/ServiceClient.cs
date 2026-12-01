@@ -27,6 +27,12 @@ public sealed record ServiceEndpoint
     public ServiceAuthorizationMode AuthorizationMode { get; init; }
 
     /// <summary>
+    /// HTTP version on the loopback hop (v0.1.11). A v0.1.11 gateway reports the default as
+    /// <see cref="ServiceBackendHttpVersion.Http1"/>; an older one leaves it unspecified.
+    /// </summary>
+    public ServiceBackendHttpVersion BackendHttpVersion { get; init; }
+
+    /// <summary>
     /// Preferred address of the service: <see cref="ApplicationUrl"/> when the gateway has an application origin
     /// configured, otherwise <see cref="GatewayUrl"/>. A configured address does not establish readiness.
     /// </summary>
@@ -53,6 +59,13 @@ public sealed record ExposeServiceOptions
 
     /// <summary>Authorization handling; unspecified resolves to <see cref="ServiceAuthorizationMode.Strip"/>.</summary>
     public ServiceAuthorizationMode AuthorizationMode { get; init; } = ServiceAuthorizationMode.Strip;
+
+    /// <summary>
+    /// HTTP version on the loopback hop (v0.1.11); unspecified uses HTTP/1.1. <see cref="ServiceBackendHttpVersion.Http2"/>
+    /// requires the gateway's supervisor application listener and fails with <see cref="OpenShellErrorKind.Conflict"/>
+    /// without it. A gateway older than v0.1.11 ignores the field and serves HTTP/1.1.
+    /// </summary>
+    public ServiceBackendHttpVersion BackendHttpVersion { get; init; }
 
     /// <summary>Idempotency key.</summary>
     public string? RequestId { get; init; }
@@ -89,6 +102,7 @@ internal sealed class ServiceClient(ClientCore core, string workspace) : IServic
             TargetPort = targetPort,
             Domain = options.Domain,
             AuthorizationMode = (Wire.ServiceAuthorizationMode)(int)options.AuthorizationMode,
+            BackendHttpVersion = (Wire.ServiceBackendHttpVersion)(int)options.BackendHttpVersion,
             RequestId = options.RequestId ?? "",
         };
         var response = await core.UnaryAsync(o => core.Grpc.ExposeServiceAsync(request, o), cancellationToken).ConfigureAwait(false);
@@ -153,6 +167,7 @@ internal sealed class ServiceClient(ClientCore core, string workspace) : IServic
             TargetPort = e?.TargetPort ?? 0,
             Domain = e?.Domain ?? false,
             AuthorizationMode = e is null ? ServiceAuthorizationMode.Unspecified : (ServiceAuthorizationMode)(int)e.AuthorizationMode,
+            BackendHttpVersion = e is null ? ServiceBackendHttpVersion.Unspecified : (ServiceBackendHttpVersion)(int)e.BackendHttpVersion,
             Url = response.Url,
             ApplicationUrl = response.ApplicationUrl,
             GatewayUrl = response.GatewayUrl,

@@ -58,6 +58,20 @@ public enum ServiceAuthorizationMode
     BearerPassthrough = 2,
 }
 
+/// <summary>HTTP version the supervisor uses on the loopback hop to an exposed service (v0.1.11).</summary>
+public enum ServiceBackendHttpVersion
+{
+    /// <summary>Gateway default (HTTP/1.1).</summary>
+    Unspecified = 0,
+    /// <summary>Cleartext HTTP/1.1.</summary>
+    Http1 = 1,
+    /// <summary>
+    /// Cleartext HTTP/2 with prior knowledge, for example a native gRPC service. Served only through the supervisor
+    /// application listener, so such a service has no gateway-routed URL.
+    /// </summary>
+    Http2 = 2,
+}
+
 /// <summary>Result of a delete request.</summary>
 public enum DeletionOutcome
 {
