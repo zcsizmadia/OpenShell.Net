@@ -255,6 +255,80 @@ public class SshClientTests
         await Assert.That(revoke.AllowMissing).IsTrue();
     }
 
+    private static FakeCallInvoker AdvertiseDirectSsh(FakeCallInvoker invoker, params string[] values)
+    {
+        invoker.ResponseHeaders = (method, _) =>
+        {
+            var headers = new Metadata();
+            if (method == "GetSandbox")
+            {
+                foreach (var value in values)
+                {
+                    headers.Add(OpenShell.Transport.OwnerRouting.DirectSshHeader, value);
+                }
+            }
+
+            return Task.FromResult(headers);
+        };
+        return invoker;
+    }
+
+    [Test]
+    public async Task Tunnel_uses_direct_ssh_without_a_session_when_the_gateway_advertises_it()
+    {
+        var invoker = AdvertiseDirectSsh(TunnelInvoker(), "1");
+        using var client = ClientTests.NewClient(invoker, "ws");
+
+        var tunnel = await client.Ssh.TunnelAsync("sb", new TunnelOptions { ServiceId = "svc" });
+        await tunnel.WriteAsync(Encoding.UTF8.GetBytes("SSH-2.0"));
+        await Assert.That(await Relay.ReadExactlyAsync(tunnel, 7)).IsEqualTo("SSH-2.0");
+
+        var init = Relay.Channel(invoker).Received[0].Init;
+        await Assert.That(init.TargetCase).IsEqualTo(Wire.TcpForwardInit.TargetOneofCase.DirectSshSandboxId);
+        await Assert.That(init.DirectSshSandboxId).IsEqualTo("id-1");
+        await Assert.That(init.AuthorizationToken).IsEmpty();
+        await Assert.That(init.Sandbox).IsEqualTo("sb");
+        await Assert.That(init.Workspace).IsEqualTo("ws");
+        await Assert.That(init.ServiceId).IsEqualTo("svc");
+
+        await tunnel.DisposeAsync();
+
+        await Assert.That(invoker.CountOf("CreateSshSession")).IsEqualTo(0);
+        await Assert.That(invoker.CountOf("RevokeSshSession")).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("true")]
+    [Arguments("0")]
+    [Arguments("1", "1")]
+    public async Task Tunnel_rejects_a_malformed_direct_ssh_capability(params string[] values)
+    {
+        var invoker = AdvertiseDirectSsh(TunnelInvoker(), values);
+        using var client = ClientTests.NewClient(invoker);
+
+        var ex = await Assert.That(async () => await client.Ssh.TunnelAsync("sb")).Throws<OpenShellException>();
+
+        await Assert.That(ex!.Kind).IsEqualTo(OpenShellErrorKind.InvalidConfig);
+        await Assert.That(invoker.CountOf("CreateSshSession")).IsEqualTo(0);
+        await Assert.That(invoker.CountOf("ForwardTcp")).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Tunnel_refuses_direct_ssh_to_a_sandbox_without_a_valid_id()
+    {
+        var invoker = AdvertiseDirectSsh(
+            new FakeCallInvoker()
+                .Unary<Wire.GetSandboxRequest, Wire.SandboxResponse>("GetSandbox", _ => ClientTests.SandboxReply("sb", id: "bad id"))
+                .Duplex<Wire.TcpForwardFrame, Wire.TcpForwardFrame>("ForwardTcp", Relay.Echo),
+            "1");
+        using var client = ClientTests.NewClient(invoker);
+
+        var ex = await Assert.That(async () => await client.Ssh.TunnelAsync("sb")).Throws<OpenShellException>();
+
+        await Assert.That(ex!.Kind).IsEqualTo(OpenShellErrorKind.InvalidConfig);
+        await Assert.That(invoker.CountOf("ForwardTcp")).IsEqualTo(0);
+    }
+
     [Test]
     public async Task Tunnel_dispose_survives_a_failing_revoke()
     {
