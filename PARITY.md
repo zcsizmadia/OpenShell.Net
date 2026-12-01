@@ -135,6 +135,10 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 
 Reviewed on 2026-12-01 against the ai-openshell/OpenShell v0.1.11 release. Images stay on `quay.io/ai-openshell`.
 
+- The gateway launches the Docker compute driver as a separate `openshell-driver-docker` binary (upstream PR 5914)
+  and does not start without it. The Integration workflow downloads it with the gateway (checked against
+  `openshell-checksums-sha256.txt`, falling back to the gateway image) and sets `driver_dir`.
+
 - HTTP/2 service backends (upstream PR 5848): `ExposeServiceRequest.backend_http_version` and
   `ServiceEndpoint.backend_http_version` (`ServiceBackendHttpVersion`). Surfaced as
   `ExposeServiceOptions.BackendHttpVersion` and `ServiceEndpoint.BackendHttpVersion`. HTTP/2 needs the supervisor app
@@ -150,7 +154,7 @@ Reviewed on 2026-12-01 against the ai-openshell/OpenShell v0.1.11 release. Image
   `OpenShellException.IsMutationLockTimeout` for the Rust SDK's `mutation_lock_timeout()`.
 - Literal carets in token endpoints (upstream PR 5945): the gateway refuses credential token endpoints, and the Rust
   SDK refuses OIDC issuer and token endpoints, whose path keeps a literal `^`. The OIDC client here refuses them too.
-- SSH host key verification, tokens out of SSH process arguments, the Helm, driver, and supervisor image changes, and
+- SSH host key verification, tokens out of SSH process arguments, the Helm and supervisor image changes, and
   `sandbox create` retries are CLI and deployment changes. `SandboxServiceRoute.backend_http_version` is a supervisor
   field. No SDK-facing change.
 - The `@nvidia/openshell-sdk` re-export stub is gone from the upstream repository; the TypeScript SDK is
