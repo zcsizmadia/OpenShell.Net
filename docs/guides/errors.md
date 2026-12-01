@@ -28,7 +28,7 @@ SDK operations report failures as <xref:OpenShell.OpenShellException>, apart fro
 
 A gateway that cannot be reached, and a connection or TLS handshake that fails (for example a certificate that does not chain to the trusted roots), surface as `Unavailable`, the status gRPC reports for them; they are not `Tls` or `Connect`. Certificate files named in the [dependency injection](dependency-injection.md) options are checked when the host starts, and a file that cannot be loaded fails that validation.
 
-The shortcuts `IsNotFound`, `IsAlreadyExists`, `IsConflict`, and `IsTransient` (`Unavailable` or `DeadlineExceeded`) cover the common cases, and `GrpcStatusCode` exposes the underlying gRPC status when there is one.
+The shortcuts `IsNotFound`, `IsAlreadyExists`, `IsConflict`, and `IsTransient` (`Unavailable` or `DeadlineExceeded`) cover the common cases, and `GrpcStatusCode` exposes the underlying gRPC status when there is one. `IsMutationLockTimeout` singles out a mutation that lost the gateway's mutation lock (`Unavailable` with the `MUTATION_LOCK_TIMEOUT` reason); a sandbox create can retry it with [`CreateSandboxOptions.Retry`](sandboxes.md#retrying-creates).
 
 [!code-csharp[](../snippets/ClientBehavior.cs#Errors)]
 

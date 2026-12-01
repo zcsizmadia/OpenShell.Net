@@ -31,6 +31,19 @@ internal static class Sandboxes
         return sandbox;
     }
 
+    internal static async Task<Sandbox> CreateWithRetryAsync(IOpenShellClient client)
+    {
+        #region CreateWithRetry
+        // Retries while the gateway's mutation lock is busy, and waits out an older "agent-2" that is still being
+        // deleted, for up to 30 seconds. Retrying creates send no request id.
+        var sandbox = await client.Sandboxes.CreateAsync(
+            "agent-2",
+            new SandboxSpec { Image = "registry.example.com/team/python-agent:1.0" },
+            new CreateSandboxOptions { Retry = new CreateRetryOptions { Budget = TimeSpan.FromSeconds(30) } });
+        #endregion
+        return sandbox;
+    }
+
     internal static async Task WaitAsync(IOpenShellClient client)
     {
         #region Wait

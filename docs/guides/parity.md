@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Feature parity
 
-OpenShell.Net is built from the protos of NVIDIA OpenShell v0.1.10 (the release in `UPSTREAM_VERSION`). This page summarizes what it covers and how that was tested; [`PARITY.md`](https://github.com/zcsizmadia/OpenShell.Net/blob/main/PARITY.md) has the full, per-feature detail.
+OpenShell.Net is built from the protos of NVIDIA OpenShell v0.1.11 (the release in `UPSTREAM_VERSION`). This page summarizes what it covers and how that was tested; [`PARITY.md`](https://github.com/zcsizmadia/OpenShell.Net/blob/main/PARITY.md) has the full, per-feature detail.
 
 ## Coverage
 
@@ -15,14 +15,14 @@ OpenShell.Net is built from the protos of NVIDIA OpenShell v0.1.10 (the release 
 
 ## Areas
 
-Every area is unit tested against an in-memory gRPC invoker. "Fake" means the area is also modelled by `FakeOpenShellClient` (see [Testing](testing.md)); "gateway" means the Integration workflow runs it against a real v0.1.10 gateway (Docker driver, mTLS) on pull requests, `main`, and nightly.
+Every area is unit tested against an in-memory gRPC invoker. "Fake" means the area is also modelled by `FakeOpenShellClient` (see [Testing](testing.md)); "gateway" means the Integration workflow runs it against a real v0.1.11 gateway (Docker driver, mTLS) on pull requests, `main`, and nightly.
 
 | Area | Status | Tested with |
 | --- | --- | --- |
-| [Sandboxes](sandboxes.md): lifecycle, waits, stop and start, suspend and resume, updates, templates | Done | unit, fake, gateway (lifecycle, stop, label updates, start; suspend only as the Docker driver's rejection) |
+| [Sandboxes](sandboxes.md): lifecycle, retrying creates, waits, stop and start, suspend and resume, updates, templates | Done | unit, fake, gateway (lifecycle, stop, label updates, start; suspend only as the Docker driver's rejection; retrying creates not run) |
 | [Exec and streaming](exec-and-streaming.md): run, stream, interactive, Python | Done | unit, fake, gateway (Python exec is skipped: the default image has no `python3`) |
 | [Files and rootfs](files-and-rootfs.md): file, stream, and directory transfer; rootfs staging | Done | unit, fake, gateway (file transfer only) |
-| [Networking](networking.md): TCP forward and listen, SSH sessions and tunnels, services, service route discovery | Done | unit, fake, gateway (route discovery only as the rejection of a gateway without the supervisor app listener) |
+| [Networking](networking.md): TCP forward and listen, SSH sessions and tunnels (direct SSH from v0.1.11), services (HTTP/2 backends from v0.1.11), service route discovery | Done | unit, fake, gateway (route discovery and HTTP/2 services only as the rejection of a gateway without the supervisor app listener) |
 | [Providers and profiles](providers.md): providers, sandbox attachment, profiles, credentials, refresh, workspace secrets | Done | unit, fake, gateway (credential export and secret reveal only as rejections; refresh not run) |
 | [Policy and configuration](policy.md): draft review, revisions, sandbox and gateway settings | Done | unit, fake, gateway |
 | [Workspaces and pagination](workspaces-and-pagination.md) | Done | unit, fake, gateway (listing) |

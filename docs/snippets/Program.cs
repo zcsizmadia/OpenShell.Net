@@ -37,6 +37,9 @@ await Run("Sandboxes", async () =>
 {
     using var fake = new FakeOpenShellClient();
     await Sandboxes.CreateAsync(fake);
+    fake.Gateway.FailNext("Sandboxes.Create", FakeGateway.MutationLockTimeout(TimeSpan.FromMilliseconds(10)));
+    Check((await Sandboxes.CreateWithRetryAsync(fake)).Name == "agent-2", "the retrying create did not succeed");
+    await fake.Sandboxes.DeleteAsync("agent-2");
     await Sandboxes.WaitAsync(fake);
     await Sandboxes.GetAndListAsync(fake);
     await Sandboxes.StopStartAsync(fake);

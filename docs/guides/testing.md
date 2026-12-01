@@ -35,11 +35,11 @@ Waits use the same clock: a `WaitReadyAsync` with a `FakeTimeProvider` completes
 
 ## Simulate failures
 
-`FailNext` makes the next matching calls fail with the exception you give. The operation is an exact name (`Sandboxes.Get`), a prefix pattern (`Sandboxes.*`), or `*`; the call is recorded before it fails. `ClearFailures` removes pending failures.
+`FailNext` makes the next matching calls fail with the exception you give. The operation is an exact name (`Sandboxes.Get`), a prefix pattern (`Sandboxes.*`), or `*`; the call is recorded before it fails, and the exception keeps its error details. `FakeGateway.MutationLockTimeout` builds the gateway's mutation-lock timeout, to exercise a create with `CreateSandboxOptions.Retry`. `ClearFailures` removes pending failures.
 
 [!code-csharp[](../snippets/Testing.cs#Failures)]
 
-Other switches in <xref:OpenShell.Testing.FakeGatewayOptions>: `SupportsSuspendResume`, `SandboxUpdatesEnabled`, `ServiceDiscoveryEnabled`, and `WorkspaceSecretsEnabled` (to test the `Conflict` paths), `SecretRevealEnabled` (`PermissionDenied`), `ApplicationBaseUrl` (application service URLs), `AutoCreateWorkspaces`, `DefaultPageSize`, `RootfsMaxBytes`, `GatewayVersion`, and `BuiltinProfiles`.
+Other switches in <xref:OpenShell.Testing.FakeGatewayOptions>: `SupportsSuspendResume`, `SandboxUpdatesEnabled`, `ServiceDiscoveryEnabled`, and `WorkspaceSecretsEnabled` (to test the `Conflict` paths), `SecretRevealEnabled` (`PermissionDenied`), `ApplicationBaseUrl` (application service URLs, and the app listener that HTTP/2 services need), `AutoCreateWorkspaces`, `DefaultPageSize`, `RootfsMaxBytes`, `GatewayVersion`, and `BuiltinProfiles`.
 
 ## Logs, events, and watches
 

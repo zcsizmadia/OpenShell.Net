@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ## What is retried
 
-Unary reads (`Get*`, `List*`, and `Health`) that fail with `Unavailable` are retried, up to four attempts in all, with exponential backoff and jitter. Writes are never retried by default, because a lost response could repeat a side effect. Retries stop at the call's deadline and when the caller cancels. Streaming calls are not retried, apart from the credential renewal described under [Expired credentials](#expired-credentials): `Watch.WatchAsync` reconnects on its own, and a broken exec or forward stream surfaces its error.
+Unary reads (`Get*`, `List*`, and `Health`) that fail with `Unavailable` are retried, up to four attempts in all, with exponential backoff and jitter. Writes are never retried by default, because a lost response could repeat a side effect. Retries stop at the call's deadline and when the caller cancels. Sandbox creates can opt in to their own, narrower retry policy with `CreateSandboxOptions.Retry`; see [Retrying creates](sandboxes.md#retrying-creates). Streaming calls are not retried, apart from the credential renewal described under [Expired credentials](#expired-credentials): `Watch.WatchAsync` reconnects on its own, and a broken exec or forward stream surfaces its error.
 
 <xref:OpenShell.RetryPolicy> controls this through `OpenShellClientOptions.Retry`:
 
