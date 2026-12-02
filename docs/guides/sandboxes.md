@@ -31,6 +31,14 @@ SPDX-License-Identifier: Apache-2.0
 
 Pass `null` as the name to let the gateway generate one, and read it from the returned `Sandbox.Name`. `SandboxSpec.Template` (<xref:OpenShell.SandboxTemplateSpec>) sets driver-level details such as the runtime class, resources, and driver configuration; `SandboxSpec.Policy` is the generated `SandboxPolicy` wire type (see [Policy](policy.md)); `SandboxSpec.RawSpec` adjusts the wire request for fields the curated shape does not cover (see [Raw gRPC access](raw-grpc.md)).
 
+### Retrying creates
+
+A create is never retried by default, because it can fail after the gateway stored the sandbox. From OpenShell v0.1.11, `CreateSandboxOptions.Retry` (<xref:OpenShell.CreateRetryOptions>) opts in to the retry policy of the Rust SDK: a create that loses the gateway's mutation lock (<xref:OpenShell.OpenShellException.IsMutationLockTimeout>) is repeated after the gateway's suggested delay, and a named create that finds the name held by a sandbox that is still being deleted waits for it to go. A live sandbox under the name, or a different sandbox that took it over, still fails with `AlreadyExists`.
+
+[!code-csharp[](../snippets/Sandboxes.cs#CreateWithRetry)]
+
+`Budget` (one minute by default) bounds the waits; a call makes at most five create attempts, and the error it gives up with names how many it made. A retrying create sends no request id, so it cannot be combined with `RequestId`.
+
 ## Wait
 
 The wait helpers poll `GetAsync` with backoff until the sandbox reaches a phase, and throw <xref:OpenShell.OpenShellException> with `DeadlineExceeded` when the <xref:OpenShell.WaitOptions> timeout (two minutes by default) runs out.

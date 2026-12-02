@@ -58,6 +58,20 @@ public enum ServiceAuthorizationMode
     BearerPassthrough = 2,
 }
 
+/// <summary>HTTP version the supervisor uses on the loopback hop to an exposed service (v0.1.11).</summary>
+public enum ServiceBackendHttpVersion
+{
+    /// <summary>Gateway default (HTTP/1.1).</summary>
+    Unspecified = 0,
+    /// <summary>Cleartext HTTP/1.1.</summary>
+    Http1 = 1,
+    /// <summary>
+    /// Cleartext HTTP/2 with prior knowledge, for example a native gRPC service. Served only through the supervisor
+    /// application listener, so such a service has no gateway-routed URL.
+    /// </summary>
+    Http2 = 2,
+}
+
 /// <summary>Result of a delete request.</summary>
 public enum DeletionOutcome
 {
@@ -249,6 +263,13 @@ public sealed record CreateSandboxOptions
 
     /// <summary>Idempotency key; a retry with the same key returns the original result.</summary>
     public string? RequestId { get; init; }
+
+    /// <summary>
+    /// Opt in to retrying the create while the gateway's mutation lock is busy, and to waiting out a same-name sandbox
+    /// that is still being deleted (v0.1.11). Null (the default) never retries. Cannot be combined with
+    /// <see cref="RequestId"/>. See <see cref="CreateRetryOptions"/> for the policy.
+    /// </summary>
+    public CreateRetryOptions? Retry { get; init; }
 }
 
 /// <summary>Options for deleting a resource.</summary>

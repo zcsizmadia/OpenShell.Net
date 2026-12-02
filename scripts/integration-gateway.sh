@@ -11,8 +11,9 @@
 #
 # Linux only (x86_64 or aarch64), with Docker, curl, openssl, and python3. It mirrors upstream's
 # e2e/with-docker-gateway.sh (host, non-container branch) at the tag in UPSTREAM_VERSION:
-#   - downloads the openshell-gateway release binary for that tag and verifies its SHA-256 checksum
-#     (falling back to the same binary in quay.io/ai-openshell/gateway:<version> if the download fails);
+#   - downloads the openshell-gateway and openshell-driver-docker release binaries for that tag and verifies
+#     their SHA-256 checksums (falling back to the same binaries in quay.io/ai-openshell/gateway:<version> if a
+#     download fails);
 #   - pulls quay.io/ai-openshell/{supervisor,sandbox}:<version> and the default sandbox image;
 #   - generates the gateway PKI (`openshell-gateway generate-certs`) and the Ed25519 gateway JWT keys;
 #   - starts the gateway on 127.0.0.1 with TLS and mTLS client authentication, and waits for /healthz.
@@ -66,55 +67,62 @@ pull() {
   die "could not pull $image"
 }
 
-# ── Gateway binary ───────────────────────────────────────────────────
-asset="openshell-gateway-$target.tar.gz"
+# ── Gateway and Docker driver binaries ───────────────────────────────
+# From v0.1.11 the gateway launches the Docker compute driver as a separate binary (upstream PR 5914). It is
+# installed next to the gateway, one of the places the gateway searches, and named in driver_dir below.
 release_url="https://github.com/ai-openshell/OpenShell/releases/download/$tag"
 gateway_image="$registry/gateway:$version"
 bin_dir="$cache_dir/$tag-$target"
 gateway_bin="$bin_dir/openshell-gateway"
+driver_bin="$bin_dir/openshell-driver-docker"
 
-# The release tarball, checked against the release's SHA-256 list. Returns non-zero when the download fails;
-# a checksum mismatch is fatal.
+# A release tarball, checked against the named SHA-256 list of the release. Returns non-zero when a download
+# fails; a checksum mismatch is fatal. Usage: download_release_binary <binary name> <checksums file>
 download_release_binary() {
-  local download expected actual found
+  local name=$1 sums=$2 asset download expected actual found
+  asset="$name-$target.tar.gz"
   download="$(mktemp -d)"
   echo "Downloading $asset ($tag)..."
   if ! curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$download/$asset" "$release_url/$asset" \
-    || ! curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$download/checksums.txt" "$release_url/openshell-gateway-checksums-sha256.txt"; then
+    || ! curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$download/checksums.txt" "$release_url/$sums"; then
     rm -rf "$download"
     return 1
   fi
   expected="$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1 }' "$download/checksums.txt")"
-  [[ -n "$expected" ]] || die "$asset is not listed in openshell-gateway-checksums-sha256.txt"
+  [[ -n "$expected" ]] || die "$asset is not listed in $sums"
   actual="$(sha256sum "$download/$asset" | cut -d' ' -f1)"
   [[ "$expected" == "$actual" ]] || die "checksum mismatch for $asset: expected $expected, got $actual"
   mkdir -p "$download/extract" "$bin_dir"
   tar -xzf "$download/$asset" -C "$download/extract"
-  found="$(find "$download/extract" -type f -name openshell-gateway | head -1)"
-  [[ -n "$found" ]] || die "openshell-gateway not found in $asset"
-  install -m 0755 "$found" "$gateway_bin"
+  found="$(find "$download/extract" -type f -name "$name" | head -1)"
+  [[ -n "$found" ]] || die "$name not found in $asset"
+  install -m 0755 "$found" "$bin_dir/$name"
   rm -rf "$download"
-  echo "Verified $asset against openshell-gateway-checksums-sha256.txt."
+  echo "Verified $asset against $sums."
 }
 
-# Fallback: the same prebuilt binary from the release's gateway image (deploy/docker/Dockerfile.gateway copies
-# it to /usr/local/bin). GitHub release downloads intermittently answer 504 from Actions runners.
-extract_image_binary() {
+# Fallback: the same prebuilt binaries from the release's gateway image (deploy/docker/Dockerfile.gateway copies
+# the gateway to /usr/local/bin and the drivers to /usr/libexec/openshell). GitHub release downloads
+# intermittently answer 504 from Actions runners.
+extract_image_binaries() {
   local container
   pull "$gateway_image"
-  echo "Using openshell-gateway from $gateway_image ($(docker image inspect --format '{{index .RepoDigests 0}}' "$gateway_image"))."
+  echo "Using openshell-gateway and openshell-driver-docker from $gateway_image ($(docker image inspect --format '{{index .RepoDigests 0}}' "$gateway_image"))."
   container="$(docker create "$gateway_image")"
   mkdir -p "$bin_dir"
   docker cp "$container:/usr/local/bin/openshell-gateway" "$bin_dir/openshell-gateway.tmp"
+  docker cp "$container:/usr/libexec/openshell/openshell-driver-docker" "$bin_dir/openshell-driver-docker.tmp"
   docker rm "$container" >/dev/null
   install -m 0755 "$bin_dir/openshell-gateway.tmp" "$gateway_bin"
-  rm -f "$bin_dir/openshell-gateway.tmp"
+  install -m 0755 "$bin_dir/openshell-driver-docker.tmp" "$driver_bin"
+  rm -f "$bin_dir/openshell-gateway.tmp" "$bin_dir/openshell-driver-docker.tmp"
 }
 
-if [[ ! -x "$gateway_bin" ]]; then
-  if ! download_release_binary; then
-    echo "WARNING: the release download failed; falling back to the gateway image." >&2
-    extract_image_binary
+if [[ ! -x "$gateway_bin" || ! -x "$driver_bin" ]]; then
+  if ! download_release_binary openshell-gateway openshell-gateway-checksums-sha256.txt \
+    || ! download_release_binary openshell-driver-docker openshell-checksums-sha256.txt; then
+    echo "WARNING: a release download failed; falling back to the gateway image." >&2
+    extract_image_binaries
   fi
 fi
 "$gateway_bin" --version
@@ -201,6 +209,7 @@ config="$workdir/gateway.toml"
 {
   printf '[openshell]\nversion = 2\n\n'
   printf '[openshell.gateway]\nlog_level = "info"\n'
+  printf 'driver_dir = %s\n' "$(toml_string "$bin_dir")"
   # Lets the tests change a stopped sandbox in place (UpdateSandbox); upstream leaves it off by default.
   printf 'enable_sandbox_updates = true\n'
   # Lets the tests manage workspace secrets (v0.1.10); upstream leaves them off by default. Reveal stays off.

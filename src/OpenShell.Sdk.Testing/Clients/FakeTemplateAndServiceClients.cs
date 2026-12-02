@@ -74,11 +74,28 @@ internal sealed class FakeTemplateClient(FakeGateway gateway, string workspace) 
 public sealed partial class FakeGateway
 {
     /// <summary>Registers a service on a sandbox. Names are unique per sandbox; the empty name is the unnamed service.</summary>
-    internal ServiceEntry AddService(SandboxEntry sandbox, string name, uint port, bool domain, ServiceAuthorizationMode mode)
+    internal ServiceEntry AddService(
+        SandboxEntry sandbox,
+        string name,
+        uint port,
+        bool domain,
+        ServiceAuthorizationMode mode,
+        ServiceBackendHttpVersion httpVersion = ServiceBackendHttpVersion.Unspecified)
     {
         if (port is 0 or > ushort.MaxValue)
         {
             throw Invalid("service target port must be in range 1-65535");
+        }
+
+        if (!Enum.IsDefined(httpVersion))
+        {
+            throw Invalid("backend_http_version is invalid");
+        }
+
+        // HTTP/2 backends run through the supervisor application listener, which the fake models with an application origin.
+        if (httpVersion == ServiceBackendHttpVersion.Http2 && Options.ApplicationBaseUrl is null)
+        {
+            throw Conflict("HTTP/2 backends require the supervisor application listener");
         }
 
         var key = new SubKey(sandbox.Workspace, sandbox.Name, name);
@@ -96,6 +113,7 @@ public sealed partial class FakeGateway
             TargetPort = port,
             Domain = domain,
             AuthorizationMode = mode == ServiceAuthorizationMode.Unspecified ? ServiceAuthorizationMode.Strip : mode,
+            BackendHttpVersion = httpVersion == ServiceBackendHttpVersion.Http2 ? httpVersion : ServiceBackendHttpVersion.Http1,
             ResourceVersion = NextVersion(),
             CreatedAt = Time.GetUtcNow(),
         };
@@ -103,20 +121,30 @@ public sealed partial class FakeGateway
         return service;
     }
 
-    internal ServiceEndpoint ToEndpoint(ServiceEntry s) => new()
+    /// <summary>The gateway-routed URL of a service, or null for an HTTP/2 backend, which the gateway does not route.</summary>
+    internal static string? GatewayUrl(ServiceEntry service) =>
+        service.BackendHttpVersion == ServiceBackendHttpVersion.Http2 ? null : ServiceUrl(service);
+
+    internal ServiceEndpoint ToEndpoint(ServiceEntry s)
     {
-        Name = s.Name,
-        Sandbox = s.Sandbox,
-        SandboxId = s.SandboxId,
-        TargetPort = s.TargetPort,
-        Domain = s.Domain,
-        AuthorizationMode = s.AuthorizationMode,
-        Url = ApplicationUrl(s) ?? ServiceUrl(s),
-        ApplicationUrl = ApplicationUrl(s) ?? "",
-        GatewayUrl = ServiceUrl(s),
-        ResourceVersion = s.ResourceVersion,
-        CreatedAt = s.CreatedAt,
-    };
+        var applicationUrl = ApplicationUrl(s);
+        var gatewayUrl = GatewayUrl(s);
+        return new()
+        {
+            Name = s.Name,
+            Sandbox = s.Sandbox,
+            SandboxId = s.SandboxId,
+            TargetPort = s.TargetPort,
+            Domain = s.Domain,
+            AuthorizationMode = s.AuthorizationMode,
+            BackendHttpVersion = s.BackendHttpVersion,
+            Url = applicationUrl ?? gatewayUrl ?? "",
+            ApplicationUrl = applicationUrl ?? "",
+            GatewayUrl = gatewayUrl ?? "",
+            ResourceVersion = s.ResourceVersion,
+            CreatedAt = s.CreatedAt,
+        };
+    }
 }
 
 internal sealed class FakeServiceClient(FakeGateway gateway, string workspace) : IServiceClient
@@ -129,7 +157,7 @@ internal sealed class FakeServiceClient(FakeGateway gateway, string workspace) :
         return ValueTask.FromResult(gateway.Run("Services.Expose", workspace, sandbox, cancellationToken, () =>
         {
             var entry = gateway.FindSandbox(workspace, sandbox);
-            var service = gateway.AddService(entry, name, targetPort, options.Domain, options.AuthorizationMode);
+            var service = gateway.AddService(entry, name, targetPort, options.Domain, options.AuthorizationMode, options.BackendHttpVersion);
             gateway.Touch(entry);
             return gateway.ToEndpoint(service);
         }));

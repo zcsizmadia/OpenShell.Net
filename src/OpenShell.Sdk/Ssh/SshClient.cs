@@ -49,8 +49,9 @@ public sealed record TunnelOptions
 public interface ISshClient
 {
     /// <summary>
-    /// Creates an SSH session. The gateway response is validated against the proto contract before it is returned,
-    /// because its fields end up in a <c>ProxyCommand</c> run by a local shell.
+    /// Creates an SSH session. The gateway response is validated against the proto contract before it is returned.
+    /// Treat the token as a credential: send it only in the gateway RPCs that use it and keep it out of SSH command
+    /// lines and process arguments.
     /// </summary>
     ValueTask<SshSession> CreateSessionAsync(string sandbox, CancellationToken cancellationToken = default);
 
@@ -58,8 +59,9 @@ public interface ISshClient
     ValueTask<DeletionResult> RevokeSessionAsync(string token, DeleteOptions? options = null, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Opens a raw SSH relay stream to the sandbox. The session is created for the tunnel and revoked
-    /// when the returned stream is disposed.
+    /// Opens a raw SSH relay stream to the sandbox. A gateway that advertises direct SSH (v0.1.11) authorizes the
+    /// stream as the authenticated caller, with no session token. Otherwise a session is created for the tunnel and
+    /// revoked when the returned stream is disposed.
     /// </summary>
     ValueTask<ForwardStream> TunnelAsync(string sandbox, TunnelOptions? options = null, CancellationToken cancellationToken = default);
 }
@@ -97,8 +99,13 @@ internal sealed partial class SshClient(ClientCore core, string workspace) : ISs
     public async ValueTask<ForwardStream> TunnelAsync(string sandbox, TunnelOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sandbox);
-        var (response, owner) = await core.Routing.GetSandboxAsync(workspace, sandbox, cancellationToken).ConfigureAwait(false);
+        var (response, owner, directSsh) = await core.Routing.GetSandboxForSshAsync(workspace, sandbox, cancellationToken).ConfigureAwait(false);
         var existing = SandboxMapping.ToDomain(response);
+        if (directSsh)
+        {
+            return await OpenDirectAsync(sandbox, existing.Id, options, owner, cancellationToken).ConfigureAwait(false);
+        }
+
         var session = await CreateSessionAsync(sandbox, cancellationToken).ConfigureAwait(false);
         if (session.SandboxId != existing.Id && existing.Id.Length > 0)
         {
@@ -129,6 +136,33 @@ internal sealed partial class SshClient(ClientCore core, string workspace) : ISs
             await RevokeQuietlyAsync(session.Token).ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Opens SSH as the authenticated caller, without a session token (v0.1.11). The gateway authorizes the connection
+    /// itself and binds it to the immutable sandbox id, so a same-name replacement is never reached. A denied direct
+    /// connection is not retried with a session token.
+    /// </summary>
+    private ValueTask<ForwardStream> OpenDirectAsync(string sandbox, string sandboxId, TunnelOptions? options, string? owner, CancellationToken cancellationToken)
+    {
+        if (!SandboxIdPattern().IsMatch(sandboxId))
+        {
+            throw new OpenShellException(OpenShellErrorKind.InvalidConfig, "GetSandbox response id must match [A-Za-z0-9._-]{1,128} for direct SSH");
+        }
+
+        var init = new Wire.TcpForwardInit
+        {
+            Sandbox = sandbox,
+            Workspace = workspace,
+            ServiceId = options?.ServiceId ?? "",
+            DirectSshSandboxId = sandboxId,
+        };
+        return ForwardStream.OpenAsync(
+            core,
+            init,
+            cancellationToken,
+            replica: owner,
+            onUnrouted: () => core.Routing.Forget(workspace, sandbox));
     }
 
     /// <summary>Throws <see cref="OpenShellErrorKind.InvalidConfig"/> when a field violates the CreateSshSession contract.</summary>

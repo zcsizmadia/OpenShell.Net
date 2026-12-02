@@ -229,6 +229,8 @@ internal sealed class ServiceEntry
 
     public ServiceAuthorizationMode AuthorizationMode { get; init; }
 
+    public ServiceBackendHttpVersion BackendHttpVersion { get; init; }
+
     public ulong ResourceVersion { get; init; }
 
     public DateTimeOffset CreatedAt { get; init; }

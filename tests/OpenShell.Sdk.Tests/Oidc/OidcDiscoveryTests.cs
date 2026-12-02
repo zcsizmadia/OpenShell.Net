@@ -44,6 +44,28 @@ public class OidcUrlTests
     }
 
     [Test]
+    [Arguments("https://issuer.example.com/a^b")]
+    [Arguments("https://issuer.example.com/a^%5E")]
+    [Arguments("https://issuer.example.com/^")]
+    public async Task A_literal_caret_in_the_path_is_refused_without_echoing_the_url(string url)
+    {
+        var ex = await Assert.That(() => OidcUrl.Validate("token_endpoint", url)).Throws<OidcException>();
+
+        await Assert.That(ex!.Message).Contains("token_endpoint URL contains a literal caret (^) in its path");
+        await Assert.That(ex.Message).DoesNotContain("issuer.example.com");
+    }
+
+    [Test]
+    [Arguments("https://issuer.example.com/%5E/%5e/%255E")]
+    [Arguments("https://issuer.example.com/a^b/../token")]
+    [Arguments("https://issuer.example.com/token?x=^")]
+    public async Task Carets_outside_the_effective_path_are_allowed(string url)
+    {
+        OidcUrl.Validate("token_endpoint", url);
+        await Assert.That(OidcUrl.HasLiteralCaretInPath(url)).IsFalse();
+    }
+
+    [Test]
     public async Task Conformance_leeway_matches_provider_leeway()
     {
         // The provider renews 30 s before expiry; the fixture pins that value for every SDK.

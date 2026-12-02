@@ -129,6 +129,13 @@ internal static class OidcUrl
             throw new OidcException(OidcFailure.Discovery, $"{name} URL must not contain userinfo or a fragment");
         }
 
+        if (HasLiteralCaretInPath(raw))
+        {
+            throw new OidcException(
+                OidcFailure.Discovery,
+                $"{name} URL contains a literal caret (^) in its path. Confirm the intended destination and reconfigure the URL");
+        }
+
         if (uri.Scheme == Uri.UriSchemeHttps)
         {
             return;
@@ -140,6 +147,24 @@ internal static class OidcUrl
         }
 
         throw new OidcException(OidcFailure.Discovery, $"{name} URL must use HTTPS (HTTP is allowed only for loopback hosts)");
+    }
+
+    /// <summary>
+    /// True when a literal <c>^</c> survives into the effective path (v0.1.11, upstream PR 5945). A literal and a
+    /// percent-encoded caret can name different resources, so such a URL is ambiguous. Carets in the query, or in a
+    /// dot segment that is removed, do not change the destination and are allowed.
+    /// </summary>
+    internal static bool HasLiteralCaretInPath(string raw)
+    {
+        if (!raw.Contains('^', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // Two stand-ins the parser keeps verbatim: the paths differ exactly when a caret position reaches the path.
+        return !Uri.TryCreate(raw.Replace('^', '_'), UriKind.Absolute, out var a)
+            || !Uri.TryCreate(raw.Replace('^', '~'), UriKind.Absolute, out var b)
+            || !string.Equals(a.AbsolutePath, b.AbsolutePath, StringComparison.Ordinal);
     }
 
     private static bool IsLoopbackHost(Uri uri) =>

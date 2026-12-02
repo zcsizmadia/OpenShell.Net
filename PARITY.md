@@ -16,7 +16,7 @@ Sources: G Go, R Rust, T TypeScript, P Python.
 
 | Measure | Result |
 |---|---|
-| User-facing RPCs in the `OpenShell` service | ✅ 74 of 74 called by the curated client (v0.1.10 adds the six workspace secret RPCs and `InlineProviderRefreshSecrets`) |
+| User-facing RPCs in the `OpenShell` service | ✅ 74 of 74 called by the curated client (v0.1.10 adds the six workspace secret RPCs and `InlineProviderRefreshSecrets`; v0.1.11 adds none) |
 | `SandboxUpdates` service (`UpdateSandbox`, new in v0.1.7; needs compute-driver support and explicit gateway activation) | ✅ curated as `ISandboxClient.UpdateAsync`; also `OpenShellClient.RawSandboxUpdates` |
 | `ServiceDiscovery` service (`GetServiceRouteSnapshot`, `WatchServiceRoutes`, new in v0.1.9; needs the gateway's supervisor app listener) | ✅ curated as `IOpenShellClient.ServiceDiscovery`; also `OpenShellClient.RawServiceDiscovery` |
 | Supervisor and sandbox-internal RPCs (`ConnectSupervisor`, `RelayStream`, `PeerRelay`, `Peer*`, `PushSandboxLogs`, `Report*`, `FinalizeMainProcessExit`, `GetSandboxProviderEnvironment`, `GetSandboxProviderAccessToken`, `ExchangeProviderSubjectToken`, `IssueSandboxToken`, `RefreshSandboxToken`, `SubmitPolicyAnalysis`) | Excluded by design; no SDK implements them. Reachable through `OpenShellClient.Raw`. |
@@ -24,7 +24,7 @@ Sources: G Go, R Rust, T TypeScript, P Python.
 
 "Called" means the RPC is wired and unit tested against an in-memory gRPC invoker. See Testing for what has
 and has not run against a real gateway. Counts are against the protos of the NVIDIA/OpenShell release in
-`UPSTREAM_VERSION` (v0.1.10).
+`UPSTREAM_VERSION` (v0.1.11).
 
 ## Client surface (`IOpenShellClient`)
 
@@ -33,6 +33,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Health | `CheckAsync`, `GetGatewayInfoAsync`, `GetCurrentUserAsync` | G R T P | ✅ |
 | Workspaces | create, get, list, delete, add/remove/list members, `InWorkspace(name)` scoped view | G R P | ✅ |
 | Sandboxes | create, create from template, get, list, list IDs, stop, start, delete (typed `DeletionResult`) | G R T P | ✅ |
+| Retrying sandbox create | opt-in `CreateSandboxOptions.Retry` (`CreateRetryOptions`): retries a mutation-lock timeout and waits out a same-name sandbox that is being deleted, within a budget; the fake shares the loop, with `FakeGateway.MutationLockTimeout` for `FailNext` (v0.1.11) | R | ✅ unit and fake; not run against a real gateway, which cannot be made to time out its lock on demand |
 | Sandbox suspend and resume | `SuspendAsync`, `ResumeAsync` (`RestartIfRestoreFails`), `WaitSuspendedAsync`; Ready and Stopped waits fail fast on a suspended sandbox (v0.1.7) | G P | ✅ |
 | Sandbox configuration update | `UpdateAsync` (`SandboxUpdate` with null-versus-empty fields, compare-and-swap, request id), `ResumePendingUpdateAsync`; fake with pending updates (v0.1.7) | none: upstream SDKs have no curated method | ✅ label updates and compare-and-swap run against a real gateway with updates enabled (Docker driver, Integration workflow); image, command, and environment changes need a driver that supports them (Kubernetes) and are not run |
 | Sandbox waits | `WaitReadyAsync`, `WaitStoppedAsync`, `WaitDeletedAsync` with `ExpectedSandboxId` | G R T P | ✅ |
@@ -42,9 +43,9 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Templates | create, get, list, delete | G R T P | ✅ |
 | Exec | `RunAsync`, `StreamAsync`, `InteractiveAsync` (stdin, resize, cancel), `ExecPythonAsync` | G R T P | ✅ |
 | Files | upload and download for files, streams, and directories (tar over exec) | G | ✅ needs `tar` and `sh` in the sandbox image; files, streams, and directories round-trip against a real sandbox in the Integration workflow |
-| Services | expose, get, list, delete, service exposures at create; application and gateway URLs (`ApplicationUrl`, `GatewayUrl`, `Sandbox.ApplicationServiceUrls`, `Sandbox.GatewayServiceUrls`), with `FakeGatewayOptions.ApplicationBaseUrl` in the fake (v0.1.10) | G R T P | ✅ |
+| Services | expose, get, list, delete, service exposures at create; application and gateway URLs (`ApplicationUrl`, `GatewayUrl`, `Sandbox.ApplicationServiceUrls`, `Sandbox.GatewayServiceUrls`), with `FakeGatewayOptions.ApplicationBaseUrl` in the fake (v0.1.10); HTTP/2 backends (`BackendHttpVersion`, v0.1.11) | G R T P | ✅ HTTP/2 against a real gateway only as the rejection of a gateway without the supervisor app listener |
 | Service route discovery | `ServiceDiscovery.GetSnapshotAsync`, `WatchAsync` (reopens at the gateway's watch lifetime, skips repeated revisions, reconnects with backoff); fake derives routes from domain services of Ready sandboxes (v0.1.9) | R (raw client only) | ✅ unit and fake; against a real gateway only as the rejection of a gateway without the supervisor app listener |
-| SSH | create and revoke session, `TunnelAsync` | G T | ✅ |
+| SSH | create and revoke session, `TunnelAsync`; direct SSH without a session token when `GetSandbox` advertises `x-openshell-direct-ssh` (v0.1.11); the fake keeps the session-token flow | G T | ✅ |
 | TCP | `ForwardAsync` (duplex stream), `ListenAsync` (local listener) | G T | ✅ |
 | Config | sandbox and gateway config, policy and setting updates, global scope | G T | ✅ |
 | Policy | draft get, approve, reject, approve all, edit, undo, clear, history, status, revisions | G | ✅ the Integration workflow turns denied connections into mechanistic draft chunks and edits, approves (and waits for the revision to load), undoes, rejects, bulk-approves, and clears them |
@@ -56,7 +57,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Rootfs staging | `BeginStagingAsync`, `StageAsync`, `RootfsDriverConfig.WithStagingToken` | none | ✅ |
 | Raw access | generated gRPC clients on `OpenShellClient.Raw`, `OpenShellClient.RawSandboxUpdates`, and `OpenShellClient.RawServiceDiscovery`; `SandboxSpec.RawSpec` hook | R T | ✅ |
 | Pagination | `Pager<T>` (items and pages), `ToListAsync` | G R T P | ✅ |
-| Errors | `OpenShellException` with kind, gRPC status, and predicates | G R T P | ✅ |
+| Errors | `OpenShellException` with kind, gRPC status, and predicates, including `IsMutationLockTimeout` (v0.1.11) | G R T P | ✅ |
 | Error details | `ErrorInfo`, `FieldViolations`, `RetryDelay` decoded from `google.rpc` details, validated against the call status | G R T P | ✅ |
 
 ## Transport and auth
@@ -83,7 +84,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 
 | Flow | Seen in | Status |
 |---|---|---|
-| Discovery and issuer validation | G R T P | ✅ |
+| Discovery and issuer validation; issuer and endpoint URLs with a literal `^` in the path are refused (v0.1.11) | G R T P | ✅ |
 | Client credentials | G T P | ✅ |
 | Refresh-token exchange | G R P | ✅ |
 | Authorization code with PKCE, loopback callback, browser launch | G | ⚠️ tested against a stub identity provider |
@@ -111,7 +112,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | `AddOpenShellFake()` to swap the fake into a DI container | none | ⬜ |
 | Shared conformance fixtures consumed by tests (`conformance/*.json`) | G T P | ✅ |
 | Unit tests on an in-memory gRPC invoker, on the net8.0, net10.0 and net11.0 runtimes (Linux and Windows CI) | G T P | ✅ |
-| Integration tests against a real gateway (`OPENSHELL_GATEWAY_ADDRESS`) | G | ✅ the Integration workflow (`scripts/integration-gateway.sh`) runs them on pull requests, `main`, and nightly against the upstream gateway release in `UPSTREAM_VERSION` with the Docker driver and mTLS: lifecycle, stop, update and start, exec (one-shot, streaming, interactive), files, watch and logs, TCP forward and listen, SSH session and tunnel, services, service discovery (as the rejection of a gateway without the supervisor app listener), config and policy reads, policy draft review, providers and provider profiles, workspace secrets, sandbox provider attach and detach, pagination, and error kinds. Python exec skips because the default image has no `python3`; suspend is checked only as the Docker driver's rejection; provider credential export is checked only as a rejection (no operator certificate); provider refresh is not run (it needs a token endpoint) |
+| Integration tests against a real gateway (`OPENSHELL_GATEWAY_ADDRESS`) | G | ✅ the Integration workflow (`scripts/integration-gateway.sh`) runs them on pull requests, `main`, and nightly against the upstream gateway release in `UPSTREAM_VERSION` with the Docker driver and mTLS: lifecycle, stop, update and start, exec (one-shot, streaming, interactive), files, watch and logs, TCP forward and listen, SSH session and tunnel (direct when the gateway advertises it), services (HTTP/2 only as the rejection without the supervisor app listener), service discovery (as the rejection of a gateway without the supervisor app listener), config and policy reads, policy draft review, providers and provider profiles, workspace secrets, sandbox provider attach and detach, pagination, and error kinds. Python exec skips because the default image has no `python3`; suspend is checked only as the Docker driver's rejection; provider credential export is checked only as a rejection (no operator certificate); provider refresh is not run (it needs a token endpoint) |
 | Testcontainers fixture for a one-command local gateway | none | ⬜ |
 
 ## Packaging, docs, and CI
@@ -129,6 +130,35 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Vendored upstream protos and conformance fixtures, `scripts/sync-upstream.sh` (optional files for fixtures newer than the release), drift check in CI | ✅ the drift check runs in CI and fails on script errors |
 | Weekly upstream sync pull request (`upstream-sync.yml`) | ✅ opened its first pull request for v0.1.10 (#104); it syncs only the vendored files, so SDK support still needs its own change |
 | Editorconfig with analyzer severities and SPDX header enforcement | ✅ |
+
+## Upstream changes in v0.1.11
+
+Reviewed on 2026-12-01 against the ai-openshell/OpenShell v0.1.11 release. Images stay on `quay.io/ai-openshell`.
+
+- The gateway launches the Docker compute driver as a separate `openshell-driver-docker` binary (upstream PR 5914)
+  and does not start without it. The Integration workflow downloads it with the gateway (checked against
+  `openshell-checksums-sha256.txt`, falling back to the gateway image) and sets `driver_dir`.
+
+- HTTP/2 service backends (upstream PR 5848): `ExposeServiceRequest.backend_http_version` and
+  `ServiceEndpoint.backend_http_version` (`ServiceBackendHttpVersion`). Surfaced as
+  `ExposeServiceOptions.BackendHttpVersion` and `ServiceEndpoint.BackendHttpVersion`. HTTP/2 needs the supervisor app
+  listener (`FailedPrecondition`, so `Conflict`, without it), and the gateway does not route HTTP/2 services, so they
+  have no gateway URL; the fake models both. Service exposures at sandbox create stay HTTP/1.1.
+- Direct SSH (upstream PR 5944): a `GetSandbox` reply with `x-openshell-direct-ssh: 1` lets the caller open SSH with
+  `TcpForwardInit.direct_ssh_sandbox_id` and no session token. `TunnelAsync` does so; a denied direct connection is
+  not retried with a token, and a malformed capability header fails with `InvalidConfig`, as in the CLI. Older
+  gateways keep the token flow. `CreateSessionAsync` still returns a token for callers that run their own relay.
+- Retrying sandbox creates (upstream PR 5745): the Rust SDK adds opt-in `create_sandbox_with_retry` and
+  `create_sandbox_from_template_with_retry`. Ported as `CreateSandboxOptions.Retry` with the same policy (only
+  `MUTATION_LOCK_TIMEOUT`, at most five attempts, seeded jitter, `AlreadyExists` cleanup waits, no request id), and
+  `OpenShellException.IsMutationLockTimeout` for the Rust SDK's `mutation_lock_timeout()`.
+- Literal carets in token endpoints (upstream PR 5945): the gateway refuses credential token endpoints, and the Rust
+  SDK refuses OIDC issuer and token endpoints, whose path keeps a literal `^`. The OIDC client here refuses them too.
+- SSH host key verification, tokens out of SSH process arguments, the Helm and supervisor image changes, and
+  `sandbox create` retries are CLI and deployment changes. `SandboxServiceRoute.backend_http_version` is a supervisor
+  field. No SDK-facing change.
+- The `@nvidia/openshell-sdk` re-export stub is gone from the upstream repository; the TypeScript SDK is
+  `@ai-openshell/sdk`.
 
 ## Upstream changes in v0.1.10
 

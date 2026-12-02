@@ -113,6 +113,19 @@ public sealed partial class FakeGateway : IDisposable
         }
     }
 
+    /// <summary>
+    /// The error a gateway returns when a mutation loses the mutation lock budget (<c>UNAVAILABLE</c> with the
+    /// <c>MUTATION_LOCK_TIMEOUT</c> reason), for <see cref="FailNext"/>. A create with
+    /// <see cref="CreateSandboxOptions.Retry"/> retries it.
+    /// </summary>
+    /// <param name="retryDelay">The <c>RetryInfo</c> delay the gateway suggests, or null for none.</param>
+    public static OpenShellException MutationLockTimeout(TimeSpan? retryDelay = null) =>
+        OpenShellException.WithDetails(
+            OpenShellErrorKind.Unavailable,
+            "gateway mutation lock is busy",
+            new ErrorInfo(OpenShellException.MutationLockTimeoutReason, "openshell.nvidia.com", new Dictionary<string, string>()),
+            retryDelay);
+
     /// <summary>Removes every pending injected failure.</summary>
     public void ClearFailures()
     {
@@ -263,7 +276,8 @@ public sealed partial class FakeGateway : IDisposable
                 _faults.RemoveAt(i);
             }
 
-            throw new OpenShellException(fault.Error.Kind, fault.Error.Message, fault.Error.InnerException);
+            // A fresh exception per call, keeping the kind, cause, and gateway details (reason, retry delay).
+            throw fault.Error.WithMessageSuffix("");
         }
     }
 

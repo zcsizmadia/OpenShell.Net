@@ -317,7 +317,19 @@ internal sealed class SandboxClient(ClientCore core, string workspace) : ISandbo
 
         SandboxMapping.AddAll(request.Labels, options?.Labels);
         SandboxMapping.AddAll(request.Annotations, options?.Annotations);
-        return SandboxMapping.ToDomain(await core.UnaryAsync(o => core.Grpc.CreateSandboxAsync(request, o), cancellationToken).ConfigureAwait(false));
+        if (options?.Retry is not { } retry)
+        {
+            return SandboxMapping.ToDomain(await core.UnaryAsync(o => core.Grpc.CreateSandboxAsync(request, o), cancellationToken).ConfigureAwait(false));
+        }
+
+        CreateRetry.Validate(options);
+        return await CreateRetry.RunAsync(
+            request.Name,
+            retry,
+            async ct => SandboxMapping.ToDomain(await core.UnaryAsync(o => core.Grpc.CreateSandboxAsync(request, o), ct).ConfigureAwait(false)),
+            ct => GetAsync(request.Name, ct),
+            core.Time,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask<Sandbox> PollAsync(string name, WaitOptions? options, Func<Sandbox, string, string?> step, CancellationToken cancellationToken)

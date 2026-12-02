@@ -33,6 +33,7 @@ internal sealed class OwnerRouting(ClientCore core)
     public const string WantOwnerHeader = "x-openshell-want-owner";
     public const string OwnerHeader = "x-openshell-owner";
     public const string ReplicaHeader = "x-openshell-replica";
+    public const string DirectSshHeader = "x-openshell-direct-ssh";
 
     internal const int MaxCacheEntries = 1024;
     internal static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(30);
@@ -47,19 +48,67 @@ internal sealed class OwnerRouting(ClientCore core)
     /// </summary>
     public async ValueTask<(Wire.SandboxResponse Response, string? Owner)> GetSandboxAsync(string workspace, string sandbox, CancellationToken cancellationToken)
     {
+        var (response, owner, _) = await LookupAsync(workspace, sandbox, readCapabilities: false, cancellationToken).ConfigureAwait(false);
+        return (response, owner);
+    }
+
+    /// <summary>
+    /// <c>GetSandbox</c> that also learns the owner replica and whether the gateway accepts direct SSH for this caller
+    /// (the <c>x-openshell-direct-ssh: 1</c> response header, v0.1.11).
+    /// </summary>
+    public ValueTask<(Wire.SandboxResponse Response, string? Owner, bool DirectSsh)> GetSandboxForSshAsync(string workspace, string sandbox, CancellationToken cancellationToken) =>
+        LookupAsync(workspace, sandbox, readCapabilities: true, cancellationToken);
+
+    private async ValueTask<(Wire.SandboxResponse Response, string? Owner, bool DirectSsh)> LookupAsync(
+        string workspace,
+        string sandbox,
+        bool readCapabilities,
+        CancellationToken cancellationToken)
+    {
         var request = new Wire.GetSandboxRequest { WorkspaceScope = ClientCore.Scope(workspace), Name = sandbox };
-        if (!Enabled)
+        if (!Enabled && !readCapabilities)
         {
-            return (await core.UnaryAsync(o => core.Grpc.GetSandboxAsync(request, o), cancellationToken).ConfigureAwait(false), null);
+            return (await core.UnaryAsync(o => core.Grpc.GetSandboxAsync(request, o), cancellationToken).ConfigureAwait(false), null, false);
         }
 
         var (response, headers) = await core.UnaryWithHeadersAsync(
             o => core.Grpc.GetSandboxAsync(request, o),
-            new Metadata { { WantOwnerHeader, "1" } },
+            Enabled ? new Metadata { { WantOwnerHeader, "1" } } : new Metadata(),
             cancellationToken).ConfigureAwait(false);
+        var directSsh = readCapabilities && SupportsDirectSsh(headers);
+        if (!Enabled)
+        {
+            return (response, null, directSsh);
+        }
+
         var owner = headers.GetValue(OwnerHeader) is { Length: > 0 } value ? value : null;
         Remember(workspace, sandbox, owner);
-        return (response, owner);
+        return (response, owner, directSsh);
+    }
+
+    /// <summary>
+    /// True when the response headers carry exactly one <c>x-openshell-direct-ssh</c> value of <c>1</c>; absent means
+    /// false. Any other value, or a repeated header, is a malformed capability and fails, as in the upstream CLI.
+    /// </summary>
+    internal static bool SupportsDirectSsh(Metadata headers)
+    {
+        string? value = null;
+        var count = 0;
+        foreach (var entry in headers)
+        {
+            if (string.Equals(entry.Key, DirectSshHeader, StringComparison.OrdinalIgnoreCase))
+            {
+                count++;
+                value = entry.IsBinary ? null : entry.Value;
+            }
+        }
+
+        return count switch
+        {
+            0 => false,
+            1 when value == "1" => true,
+            _ => throw new OpenShellException(OpenShellErrorKind.InvalidConfig, "invalid direct SSH capability in gateway response"),
+        };
     }
 
     /// <summary>

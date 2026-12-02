@@ -119,8 +119,17 @@ public sealed partial class FakeGateway
             if (service.Workspace == e.Workspace && service.Sandbox == e.Name)
             {
                 var application = ApplicationUrl(service);
-                urls[service.Name] = application ?? ServiceUrl(service);
-                gatewayUrls[service.Name] = ServiceUrl(service);
+                var routed = GatewayUrl(service);
+                if ((application ?? routed) is { } preferred)
+                {
+                    urls[service.Name] = preferred;
+                }
+
+                if (routed is not null)
+                {
+                    gatewayUrls[service.Name] = routed;
+                }
+
                 if (application is not null)
                 {
                     applicationUrls[service.Name] = application;

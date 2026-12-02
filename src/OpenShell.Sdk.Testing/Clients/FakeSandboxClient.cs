@@ -357,7 +357,24 @@ internal sealed class FakeSandboxClient(FakeGateway gateway, string workspace) :
             .ThenBy(e => e.Name, StringComparer.Ordinal);
     }
 
-    private ValueTask<Sandbox> Create(string? name, string? templateName, SandboxSpec? spec, CreateSandboxOptions? options, CancellationToken cancellationToken) =>
+    private ValueTask<Sandbox> Create(string? name, string? templateName, SandboxSpec? spec, CreateSandboxOptions? options, CancellationToken cancellationToken)
+    {
+        if (options?.Retry is not { } retry)
+        {
+            return CreateOnce(name, templateName, spec, options, cancellationToken);
+        }
+
+        CreateRetry.Validate(options);
+        return CreateRetry.RunAsync(
+            name ?? "",
+            retry,
+            ct => CreateOnce(name, templateName, spec, options, ct),
+            ct => GetAsync(name!, ct),
+            gateway.Time,
+            cancellationToken);
+    }
+
+    private ValueTask<Sandbox> CreateOnce(string? name, string? templateName, SandboxSpec? spec, CreateSandboxOptions? options, CancellationToken cancellationToken) =>
         ValueTask.FromResult(gateway.Run("Sandboxes.Create", workspace, name, cancellationToken, () =>
         {
             gateway.RequireWorkspace(workspace);

@@ -96,6 +96,26 @@ public class OpenShellException : Exception
     /// <summary>True for errors that may succeed on retry.</summary>
     public bool IsTransient => Kind is OpenShellErrorKind.Unavailable or OpenShellErrorKind.DeadlineExceeded;
 
+    /// <summary>The <see cref="ErrorInfo"/> reason of a mutation that lost the gateway's mutation lock budget.</summary>
+    public const string MutationLockTimeoutReason = "MUTATION_LOCK_TIMEOUT";
+
+    /// <summary>
+    /// True when the gateway rejected a mutation because it lost the mutation lock budget: <c>UNAVAILABLE</c> with
+    /// the <see cref="MutationLockTimeoutReason"/> reason. Other unavailable failures, such as
+    /// <c>DATABASE_UNAVAILABLE</c>, never match. A sandbox create can opt in to retrying it with
+    /// <see cref="CreateSandboxOptions.Retry"/>.
+    /// </summary>
+    public bool IsMutationLockTimeout =>
+        Kind is OpenShellErrorKind.Unavailable && string.Equals(ErrorInfo?.Reason, MutationLockTimeoutReason, StringComparison.Ordinal);
+
+    /// <summary>A copy with <paramref name="suffix"/> appended to the message, keeping the kind, details, and cause.</summary>
+    internal OpenShellException WithMessageSuffix(string suffix) =>
+        new(Kind, Message + suffix, InnerException, new ErrorDetails(ErrorInfo, FieldViolations, RetryDelay));
+
+    /// <summary>An exception carrying gateway error details, for the fake gateway.</summary>
+    internal static OpenShellException WithDetails(OpenShellErrorKind kind, string message, ErrorInfo? info, TimeSpan? retryDelay) =>
+        new(kind, message, null, new ErrorDetails(info, [], retryDelay));
+
     internal static OpenShellException FromRpc(RpcException e)
     {
         var kind = e.StatusCode switch

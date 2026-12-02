@@ -23,11 +23,11 @@ Forwards, listeners, and SSH tunnels are streaming calls, so `OpenShellClientOpt
 
 ## SSH
 
-<xref:OpenShell.ISshClient.TunnelAsync*> opens the raw SSH byte stream to the sandbox, for an SSH client library to drive. It creates a session for the tunnel and revokes it when the stream is disposed.
+<xref:OpenShell.ISshClient.TunnelAsync*> opens the raw SSH byte stream to the sandbox, for an SSH client library to drive. From OpenShell v0.1.11, a gateway that advertises direct SSH (the `x-openshell-direct-ssh: 1` header on `GetSandbox`) authorizes the stream as the authenticated caller, bound to the sandbox's id, with no session token. With an older gateway, the tunnel creates a session and revokes it when the stream is disposed.
 
 [!code-csharp[](../snippets/Networking.cs#Ssh)]
 
-For an external SSH client, create a session yourself. <xref:OpenShell.SshSession> carries the gateway host, port and scheme, the host key fingerprint to pin, the expiry, and the token; the token is a credential and `ToString` redacts it. The response is validated before it is returned, because its fields end up in a `ProxyCommand` that a local shell runs.
+For an external SSH client, create a session yourself. <xref:OpenShell.SshSession> carries the gateway host, port and scheme, the host key fingerprint to pin, the expiry, and the token; the token is a credential and `ToString` redacts it. The response is validated before it is returned. Keep the token out of SSH command lines and process arguments, where other local users can read it: hand it to your relay in memory or through a file only you can read.
 
 [!code-csharp[](../snippets/Networking.cs#SshSession)]
 
@@ -38,6 +38,8 @@ A service publishes a sandbox port through the gateway under a URL. Declare them
 [!code-csharp[](../snippets/Networking.cs#Services)]
 
 `ExposeServiceOptions.Domain` publishes the service on its own domain. `AuthorizationMode` decides what happens to the caller's `Authorization` header: `Strip` (the default) removes it before forwarding, and `BearerPassthrough` forwards one valid bearer header unchanged. `Sandbox.ServiceUrls` lists the URLs of a sandbox's services.
+
+From OpenShell v0.1.11, `ExposeServiceOptions.BackendHttpVersion = ServiceBackendHttpVersion.Http2` serves the sandbox port over cleartext HTTP/2, for example a native gRPC server. HTTP/2 services run only through the supervisor app listener: a gateway without it rejects them with `Conflict`, and they have an application URL but no gateway URL. The default is HTTP/1.1, which `ServiceEndpoint.BackendHttpVersion` reports as `Http1`.
 
 From OpenShell v0.1.10 a service can have two addresses. When the gateway has an application origin configured (the supervisor app listener's `base_url`), `ServiceEndpoint.ApplicationUrl` is the public application address, such as `https://workspace--sandbox--web.apps.example.com:8443`; keep its port. `ServiceEndpoint.GatewayUrl` is the gateway-routed alternative, and `Url` is the preferred one: the application URL when configured, otherwise the gateway URL. Sandbox creation returns the same split in `Sandbox.ApplicationServiceUrls` and `Sandbox.GatewayServiceUrls`. A configured address does not mean the service is installed or healthy. Kubernetes Helm deployments of v0.1.10 turn gateway routing off by default (`enable_gateway_service_routing`). <xref:OpenShell.Testing.FakeGatewayOptions.ApplicationBaseUrl?displayProperty=nameWithType> models an application origin in the fake.
 
