@@ -92,21 +92,11 @@ internal sealed class OwnerRouting(ClientCore core)
     /// </summary>
     internal static bool SupportsDirectSsh(Metadata headers)
     {
-        string? value = null;
-        var count = 0;
-        foreach (var entry in headers)
+        var entries = headers.Where(e => string.Equals(e.Key, DirectSshHeader, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        return entries switch
         {
-            if (string.Equals(entry.Key, DirectSshHeader, StringComparison.OrdinalIgnoreCase))
-            {
-                count++;
-                value = entry.IsBinary ? null : entry.Value;
-            }
-        }
-
-        return count switch
-        {
-            0 => false,
-            1 when value == "1" => true,
+            [] => false,
+            [{ IsBinary: false, Value: "1" }] => true,
             _ => throw new OpenShellException(OpenShellErrorKind.InvalidConfig, "invalid direct SSH capability in gateway response"),
         };
     }
