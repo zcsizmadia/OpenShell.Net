@@ -13,7 +13,7 @@ A provider holds the credentials and configuration for an external service (a so
 | `client.SandboxProviders` (<xref:OpenShell.ISandboxProviderClient>) | Attach and detach providers, and wait until a sandbox has installed them. |
 | `client.Providers.Profiles` (<xref:OpenShell.IProviderProfileClient>) | List, get, import, update, lint, and delete profiles. |
 | `client.Providers.Refresh` (<xref:OpenShell.IProviderRefreshClient>) | Gateway-owned credential refresh: status, configure, rotate, delete, inline secrets. |
-| `client.Secrets` (<xref:OpenShell.ISecretClient>) | Workspace secrets shared as refresh material: create, get, list, update, delete, reveal. |
+| `client.Secrets` (<xref:OpenShell.ISecretClient>) | Workspace secrets shared as refresh material: create, get, list, update, delete, reveal, and edit allowed endpoints. |
 
 ## Create and list providers
 
@@ -73,7 +73,17 @@ A workspace secret (`client.Secrets`, <xref:OpenShell.ISecretClient>, new in Ope
 
 [!code-csharp[](../snippets/Providers.cs#Secrets)]
 
-- `RefreshUse` lists the token endpoints the value may be sent to, and is fixed at creation. A secret without it is reveal-only and cannot be referenced from a refresh.
+- `RefreshUse` lists the token endpoints the value may be sent to. A secret without it is reveal-only and cannot be referenced from a refresh. Only an operator can change the list after creation (see below).
 - `RefreshConfig.MaterialSecrets` maps material keys to secret names. Every key must also be in `SecretMaterialKeys`, so a gateway older than v0.1.10 rejects the request instead of ignoring the references. `refresh_token` cannot come from a secret, and AWS STS refresh cannot reference secrets yet.
 - `DeleteAsync` fails with `Conflict` while a refresh references the secret, and a workspace cannot be deleted while it holds secrets. `Providers.Refresh.InlineSecretsAsync` copies the referenced values into the provider's own refresh material and drops the references.
 - `RevealAsync` returns the value only to an operator mTLS client (`OU=operator`) on a gateway that also sets `enable_secret_reveal = true`, and every call is audited. <xref:OpenShell.SecretSpec>, <xref:OpenShell.SecretUpdate>, and <xref:OpenShell.SecretValue> never print values.
+
+### Changing a secret's allowed endpoints
+
+From OpenShell v0.1.12, an operator can replace the token endpoints a secret may be sent to without reading or rewriting its value, for example when an identity provider moves. `SetAllowedEndpointsAsync` takes the secret as last read and sends its id and resource version, so the gateway rejects the edit with `Conflict` if the secret changed or was deleted and recreated in between: read it again and retry.
+
+[!code-csharp[](../snippets/Providers.cs#SecretEndpoints)]
+
+- The list replaces the old one. An empty list removes refresh use, so the secret becomes reveal-only.
+- Like `RevealAsync`, it needs an operator mTLS client (`OU=operator`) and a gateway that sets `enable_secret_endpoint_updates = true`; every call is audited. The gateway fails with `Conflict` when the setting is off.
+- A removed endpoint stops new refresh bindings and the next token mint to it. Refreshes inlined with `InlineSecretsAsync` before the edit keep their own copy of the endpoints.

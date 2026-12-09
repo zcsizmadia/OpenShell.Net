@@ -43,7 +43,8 @@ public sealed record Secret
 /// <summary>How a secret may be used as provider refresh material.</summary>
 /// <param name="AllowedEndpoints">
 /// Token endpoints the value may be sent to: absolute <c>https</c> URLs, or <c>http</c> URLs for loopback hosts,
-/// compared exactly after normalization. Must not be empty.
+/// compared exactly after normalization. Must not be empty at creation; an operator can change it later with
+/// <see cref="ISecretClient.SetAllowedEndpointsAsync"/>.
 /// </param>
 public sealed record SecretRefreshUse(IReadOnlyList<string> AllowedEndpoints);
 
@@ -56,7 +57,10 @@ public sealed record SecretSpec
     /// <summary>Free-form description.</summary>
     public string? Description { get; init; }
 
-    /// <summary>Lets provider refresh use the value; omit for a reveal-only secret. Cannot be changed later.</summary>
+    /// <summary>
+    /// Lets provider refresh use the value; omit for a reveal-only secret. Only an operator can change it later, with
+    /// <see cref="ISecretClient.SetAllowedEndpointsAsync"/>.
+    /// </summary>
     public SecretRefreshUse? RefreshUse { get; init; }
 
     /// <summary>User labels.</summary>
@@ -103,6 +107,13 @@ public sealed record UpdateSecretOptions
     public ulong? ExpectedResourceVersion { get; init; }
 
     /// <summary>Idempotency key (a nonzero UUID).</summary>
+    public string? RequestId { get; init; }
+}
+
+/// <summary>Options for <see cref="ISecretClient.SetAllowedEndpointsAsync"/>.</summary>
+public sealed record SetSecretEndpointsOptions
+{
+    /// <summary>Idempotency key (a nonzero UUID); a retry with the same key returns the original result for 24 hours.</summary>
     public string? RequestId { get; init; }
 }
 

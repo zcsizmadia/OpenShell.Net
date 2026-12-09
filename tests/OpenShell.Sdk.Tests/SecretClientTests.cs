@@ -218,6 +218,66 @@ public class SecretClientTests
     }
 
     [Test]
+    public async Task SetAllowedEndpoints_sends_the_read_identity_and_the_whole_list()
+    {
+        var requests = new List<Wire.SetSecretRefreshUseRequest>();
+        var invoker = new FakeCallInvoker().Unary<Wire.SetSecretRefreshUseRequest, Wire.SecretResponse>("SetSecretRefreshUse", r =>
+        {
+            requests.Add(r);
+            var updated = WireSecret(refresh: r.RefreshUse.AllowedEndpoints.Count > 0);
+            updated.Metadata.ResourceVersion = 8;
+            return new Wire.SecretResponse { Secret = updated };
+        });
+        using var client = ClientTests.NewClient(invoker, "ws");
+        var read = SecretClient.ToDomain(WireSecret());
+
+        var updated = await client.Secrets.SetAllowedEndpointsAsync(read, ["https://idp.example.com/token", "https://idp2.example.com/token"], new SetSecretEndpointsOptions { RequestId = "rid" });
+        var cleared = await client.Secrets.SetAllowedEndpointsAsync(read, []);
+
+        var seen = requests[0];
+        await Assert.That(seen.WorkspaceScope.Workspace).IsEqualTo("ws");
+        await Assert.That(seen.Name).IsEqualTo("oauth");
+        await Assert.That(seen.ExpectedId).IsEqualTo("sid");
+        await Assert.That(seen.ExpectedResourceVersion).IsEqualTo(7ul);
+        await Assert.That(seen.RefreshUse.AllowedEndpoints).IsEquivalentTo(new[] { "https://idp.example.com/token", "https://idp2.example.com/token" });
+        await Assert.That(seen.RequestId).IsEqualTo("rid");
+        await Assert.That(updated.ResourceVersion).IsEqualTo(8ul);
+
+        // Clearing still sends an (empty) refresh_use: the gateway rejects a missing one.
+        await Assert.That(requests[1].RefreshUse).IsNotNull();
+        await Assert.That(requests[1].RefreshUse.AllowedEndpoints).IsEmpty();
+        await Assert.That(requests[1].RequestId).IsEmpty();
+        await Assert.That(cleared.RefreshUse).IsNull();
+    }
+
+    [Test]
+    public async Task SetAllowedEndpoints_rejections_are_typed()
+    {
+        var invoker = new FakeCallInvoker().Throws<Wire.SetSecretRefreshUseRequest, Wire.SecretResponse>("SetSecretRefreshUse", StatusCode.FailedPrecondition, "secret endpoint updates are not enabled; set enable_secret_endpoint_updates");
+        using var client = ClientTests.NewClient(invoker, "ws");
+
+        var ex = await Assert.That(async () => await client.Secrets.SetAllowedEndpointsAsync(SecretClient.ToDomain(WireSecret()), [])).Throws<OpenShellException>();
+
+        await Assert.That(ex!.Kind).IsEqualTo(OpenShellErrorKind.Conflict);
+    }
+
+    [Test]
+    public async Task SetAllowedEndpoints_argument_validation()
+    {
+        using var client = ClientTests.NewClient(new FakeCallInvoker(), "ws");
+        var secrets = client.Secrets;
+        var read = SecretClient.ToDomain(WireSecret());
+
+        await Assert.That(async () => await secrets.SetAllowedEndpointsAsync(null!, [])).Throws<ArgumentNullException>();
+        await Assert.That(async () => await secrets.SetAllowedEndpointsAsync(read, null!)).Throws<ArgumentNullException>();
+        await Assert.That(async () => await secrets.SetAllowedEndpointsAsync(read with { Name = " " }, [])).Throws<ArgumentException>();
+        await Assert.That(async () => await secrets.SetAllowedEndpointsAsync(read with { Id = "" }, [])).Throws<ArgumentException>();
+        await Assert.That(async () => await secrets.SetAllowedEndpointsAsync(read with { ResourceVersion = 0 }, [])).Throws<ArgumentException>();
+        await Assert.That(async () => await secrets.SetAllowedEndpointsAsync(read with { Workspace = "other" }, [])).Throws<ArgumentException>();
+        await Assert.That(async () => await secrets.SetAllowedEndpointsAsync(read, [""])).Throws<ArgumentException>();
+    }
+
+    [Test]
     public async Task ToString_never_prints_values()
     {
         var spec = new SecretSpec { Value = "hunter2", RefreshUse = new SecretRefreshUse(["https://idp.example.com/token"]) };

@@ -90,6 +90,55 @@ public class FakeSecretTests
     }
 
     [Test]
+    public async Task Allowed_endpoints_are_replaced_in_place()
+    {
+        using var client = FakeCoreTests.New();
+        var created = await client.Secrets.CreateAsync("oauth", Shared());
+        const string Other = "https://other.example.com/token";
+
+        var swapped = await client.Secrets.SetAllowedEndpointsAsync(created, [Other, TokenUrl, Other]);
+        var same = await client.Secrets.SetAllowedEndpointsAsync(swapped, [TokenUrl, Other]);
+        var cleared = await client.Secrets.SetAllowedEndpointsAsync(same, []);
+        var revealOnly = await client.Secrets.GetAsync("oauth");
+        var restored = await client.Secrets.SetAllowedEndpointsAsync(cleared, [TokenUrl]);
+        var revealed = await client.Secrets.RevealAsync("oauth");
+
+        await Assert.That(swapped.Id).IsEqualTo(created.Id);
+        await Assert.That(swapped.ResourceVersion).IsGreaterThan(created.ResourceVersion);
+        await Assert.That(swapped.RefreshUse!.AllowedEndpoints).IsEquivalentTo(new[] { Other, TokenUrl });
+        await Assert.That(swapped.ValueUpdatedAt).IsEqualTo(created.ValueUpdatedAt);
+        await Assert.That(same.ResourceVersion).IsEqualTo(swapped.ResourceVersion);
+        await Assert.That(cleared.RefreshUse).IsNull();
+        await Assert.That(revealOnly.RefreshUse).IsNull();
+        await Assert.That(restored.RefreshUse!.AllowedEndpoints).IsEquivalentTo(new[] { TokenUrl });
+        await Assert.That(revealed.Value).IsEqualTo("hunter2");
+    }
+
+    [Test]
+    public async Task Allowed_endpoint_edits_reject_stale_or_invalid_requests()
+    {
+        using var client = FakeCoreTests.New();
+        var created = await client.Secrets.CreateAsync("oauth", Shared());
+        var newer = await client.Secrets.UpdateAsync("oauth", new SecretUpdate { Description = "d" });
+        await client.Secrets.DeleteAsync("oauth");
+        var recreated = await client.Secrets.CreateAsync("oauth", Shared());
+
+        async Task<OpenShellErrorKind> Kind(Secret secret, IReadOnlyList<string> endpoints) =>
+            (await Reject(() => client.Secrets.SetAllowedEndpointsAsync(secret, endpoints).AsTask())).Kind;
+
+        await Assert.That(await Kind(recreated with { Id = created.Id }, [TokenUrl])).IsEqualTo(OpenShellErrorKind.Conflict);
+        await Assert.That(await Kind(newer, [TokenUrl])).IsEqualTo(OpenShellErrorKind.Conflict);
+        await Assert.That(await Kind(recreated, ["ftp://idp.example.com/token"])).IsEqualTo(OpenShellErrorKind.InvalidArgument);
+        await Assert.That(await Kind(recreated, [.. Enumerable.Range(0, 17).Select(i => $"https://idp.example.com/{i}/token")])).IsEqualTo(OpenShellErrorKind.InvalidArgument);
+        await Assert.That(await Kind(recreated with { Name = "missing" }, [TokenUrl])).IsEqualTo(OpenShellErrorKind.NotFound);
+        await Assert.That((await client.Secrets.GetAsync("oauth")).ResourceVersion).IsEqualTo(recreated.ResourceVersion);
+
+        using var disabled = FakeCoreTests.New(new FakeGatewayOptions { SecretEndpointUpdatesEnabled = false });
+        var secret = await disabled.Secrets.CreateAsync("oauth", Shared());
+        await Assert.That((await Reject(() => disabled.Secrets.SetAllowedEndpointsAsync(secret, []).AsTask())).Kind).IsEqualTo(OpenShellErrorKind.Conflict);
+    }
+
+    [Test]
     public async Task Refresh_references_secrets_until_inlined()
     {
         using var client = FakeCoreTests.New();

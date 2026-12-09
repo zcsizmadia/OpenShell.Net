@@ -18,7 +18,7 @@ public sealed partial class FakeGateway
 
     /// <summary>
     /// The routes the gateway would discover in <paramref name="workspace"/>: one per domain service of a Ready sandbox,
-    /// as a supervisor installs them. Leases are not modelled, so <see cref="DiscoveredServiceRoute.ExpiresAt"/> is null.
+    /// as a supervisor installs them. Refresh hints are not modelled, so <see cref="DiscoveredServiceRoute.ExpiresAt"/> is null.
     /// The caller holds <see cref="Sync"/>.
     /// </summary>
     internal ServiceRouteSnapshot RouteSnapshotLocked(string workspace)

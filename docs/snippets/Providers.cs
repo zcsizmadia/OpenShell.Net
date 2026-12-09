@@ -176,4 +176,15 @@ internal static class Providers
         await client.Secrets.UpdateAsync("graph-client-secret", new SecretUpdate { Value = clientSecret + "-rotated" });
         #endregion
     }
+
+    internal static async Task SecretEndpointsAsync(IOpenShellClient operatorClient)
+    {
+        #region SecretEndpoints
+        // An operator (OU=operator mTLS) moves the secret to a new tenant's token endpoint. The edit carries the id
+        // and resource version just read, so it never lands on a secret that changed or was recreated since.
+        var secret = await operatorClient.Secrets.GetAsync("graph-client-secret");
+        await operatorClient.Secrets.SetAllowedEndpointsAsync(
+            secret, ["https://login.microsoftonline.com/fabrikam/oauth2/v2.0/token"]);
+        #endregion
+    }
 }

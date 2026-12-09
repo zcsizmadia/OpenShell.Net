@@ -54,6 +54,12 @@ public class SecretTests
             // Reveal needs an operator client certificate (OU=operator) and enable_secret_reveal; the test PKI issues a user one.
             var reveal = await Assert.That(async () => await client.Secrets.RevealAsync(name, cancellationToken)).Throws<OpenShellException>();
             await Assert.That(reveal!.Kind is OpenShellErrorKind.PermissionDenied or OpenShellErrorKind.Unauthenticated or OpenShellErrorKind.Conflict).IsTrue();
+
+            // Endpoint edits (v0.1.12) need the same operator identity, checked before enable_secret_endpoint_updates.
+            var endpoints = await Assert.That(async () => await client.Secrets.SetAllowedEndpointsAsync(updated, [], cancellationToken: cancellationToken))
+                .Throws<OpenShellException>();
+            await Assert.That(endpoints!.Kind is OpenShellErrorKind.PermissionDenied or OpenShellErrorKind.Unauthenticated).IsTrue();
+            await Assert.That((await client.Secrets.GetAsync(name, cancellationToken)).RefreshUse!.AllowedEndpoints).IsEquivalentTo(new[] { TokenUrl });
         }
         finally
         {

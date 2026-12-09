@@ -88,7 +88,7 @@ internal static class Networking
             foreach (var route in snapshot.Routes)
             {
                 // Dial the supervisor endpoint, sending the hostname as TLS server name and HTTP authority.
-                Console.WriteLine($"{route.Hostname} -> {route.Endpoint?.Host}:{route.Endpoint?.Port} until {route.ExpiresAt:O}");
+                Console.WriteLine($"{route.Hostname} -> {route.Endpoint?.Host}:{route.Endpoint?.Port} refresh by {route.ExpiresAt:O}");
             }
         }
         #endregion
