@@ -287,7 +287,7 @@ internal sealed class SecretEntry
 
     public string Description { get; set; } = "";
 
-    public IReadOnlyList<string>? AllowedEndpoints { get; init; }
+    public IReadOnlyList<string>? AllowedEndpoints { get; set; }
 
     public Dictionary<string, string> Labels { get; set; } = [with(StringComparer.Ordinal)];
 

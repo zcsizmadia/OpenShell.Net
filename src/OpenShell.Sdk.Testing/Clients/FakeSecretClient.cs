@@ -31,6 +31,23 @@ public sealed partial class FakeGateway
     internal SecretEntry FindSecret(string workspace, string name) =>
         SecretStore.TryGetValue(new Key(workspace, name), out var entry) ? entry : throw NotFound("secret", name);
 
+    /// <summary>The gateway's limit on a secret's allowed endpoints.</summary>
+    internal const int MaxAllowedEndpoints = 16;
+
+    /// <summary>The gateway's checks on a refresh-use endpoint list: at most 16 entries, each allowed.</summary>
+    internal static void ValidateAllowedEndpoints(IReadOnlyList<string> endpoints)
+    {
+        if (endpoints.Count > MaxAllowedEndpoints)
+        {
+            throw Invalid($"allowed_endpoints exceeds maximum entries ({endpoints.Count} > {MaxAllowedEndpoints})");
+        }
+
+        if (endpoints.FirstOrDefault(e => !IsAllowedEndpoint(e)) is { } bad)
+        {
+            throw Invalid($"allowed endpoint '{bad}' must be an https URL, or http for a loopback host");
+        }
+    }
+
     /// <summary>The gateway's refresh-use endpoint rule: absolute https URLs, or http URLs for loopback hosts.</summary>
     internal static bool IsAllowedEndpoint(string endpoint)
     {
@@ -80,10 +97,7 @@ internal sealed class FakeSecretClient(FakeGateway gateway, string workspace) : 
                     throw FakeGateway.Invalid("refresh_use.allowed_endpoints must not be empty");
                 }
 
-                if (use.AllowedEndpoints.FirstOrDefault(e => !FakeGateway.IsAllowedEndpoint(e)) is { } bad)
-                {
-                    throw FakeGateway.Invalid($"allowed endpoint '{bad}' must be an https URL, or http for a loopback host");
-                }
+                FakeGateway.ValidateAllowedEndpoints(use.AllowedEndpoints);
             }
 
             var key = new Key(workspace, name);
@@ -217,6 +231,46 @@ internal sealed class FakeSecretClient(FakeGateway gateway, string workspace) : 
             gateway.RequireWorkspaceSecrets();
             var entry = gateway.FindSecret(workspace, name);
             return new SecretValue(entry.Value, entry.ValueUpdatedAt);
+        }));
+    }
+
+    public ValueTask<Secret> SetAllowedEndpointsAsync(Secret secret, IReadOnlyList<string> allowedEndpoints, SetSecretEndpointsOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        SecretClient.ValidateEndpointEdit(secret, allowedEndpoints, workspace);
+        return ValueTask.FromResult(gateway.Run("Secrets.SetAllowedEndpoints", workspace, secret.Name, cancellationToken, () =>
+        {
+            gateway.RequireWorkspaceSecrets();
+            if (!gateway.Options.SecretEndpointUpdatesEnabled)
+            {
+                throw FakeGateway.Conflict("secret endpoint updates are not enabled; set enable_secret_endpoint_updates");
+            }
+
+            FakeGateway.ValidateAllowedEndpoints(allowedEndpoints);
+            var entry = gateway.FindSecret(workspace, secret.Name);
+            if (entry.Id != secret.Id)
+            {
+                throw FakeGateway.Conflict($"secret '{secret.Name}' has ID {entry.Id}, not {secret.Id}; it was replaced, so review it again");
+            }
+
+            if (entry.ResourceVersion != secret.ResourceVersion)
+            {
+                throw FakeGateway.Conflict($"secret resource version is {entry.ResourceVersion}, not {secret.ResourceVersion}");
+            }
+
+            // The gateway stores the normalized set, sorted; an unchanged list leaves the secret and its version alone.
+            List<string>? endpoints = allowedEndpoints.Count == 0
+                ? null
+                : [.. allowedEndpoints.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+            var unchanged = endpoints is null
+                ? entry.AllowedEndpoints is null
+                : entry.AllowedEndpoints is { } current && current.SequenceEqual(endpoints, StringComparer.Ordinal);
+            if (!unchanged)
+            {
+                entry.AllowedEndpoints = endpoints;
+                entry.ResourceVersion = gateway.NextVersion();
+            }
+
+            return FakeGateway.ToSecret(entry);
         }));
     }
 }

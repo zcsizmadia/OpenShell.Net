@@ -32,6 +32,21 @@ public interface ISecretClient
     /// secret.
     /// </summary>
     ValueTask<SecretValue> RevealAsync(string name, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces the token endpoints a secret's value may be sent to during provider refresh, without reading or
+    /// rewriting the value (v0.1.12). An empty list removes refresh use, so the secret becomes reveal-only. The edit
+    /// applies only to the secret as <paramref name="secret"/> read it: the gateway rejects it with
+    /// <see cref="OpenShellErrorKind.Conflict"/> when the secret changed since, or was deleted and recreated under the
+    /// same name. Requires direct operator mTLS (a trusted <c>OU=operator</c> client certificate) and a gateway that
+    /// sets <c>enable_secret_endpoint_updates</c>; every call is audited. Refresh grants inlined before the edit keep
+    /// their own copy of the endpoints.
+    /// </summary>
+    /// <param name="secret">The secret as last read, for example from <see cref="GetAsync"/>; its name, id, and resource version are sent.</param>
+    /// <param name="allowedEndpoints">The complete new list: absolute <c>https</c> URLs, or <c>http</c> URLs for loopback hosts.</param>
+    /// <param name="options">Optional idempotency key.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    ValueTask<Secret> SetAllowedEndpointsAsync(Secret secret, IReadOnlyList<string> allowedEndpoints, SetSecretEndpointsOptions? options = null, CancellationToken cancellationToken = default);
 }
 
 internal sealed class SecretClient(ClientCore core, string workspace) : ISecretClient
@@ -154,6 +169,49 @@ internal sealed class SecretClient(ClientCore core, string workspace) : ISecretC
         var request = new Wire.RevealSecretRequest { WorkspaceScope = ClientCore.Scope(workspace), Name = name };
         var response = await core.UnaryAsync(o => core.Grpc.RevealSecretAsync(request, o), cancellationToken).ConfigureAwait(false);
         return new SecretValue(response.Value, ProviderMapping.ToTime(response.ValueUpdateTime));
+    }
+
+    public async ValueTask<Secret> SetAllowedEndpointsAsync(Secret secret, IReadOnlyList<string> allowedEndpoints, SetSecretEndpointsOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ValidateEndpointEdit(secret, allowedEndpoints, workspace);
+        var request = new Wire.SetSecretRefreshUseRequest
+        {
+            WorkspaceScope = ClientCore.Scope(workspace),
+            Name = secret.Name,
+            ExpectedId = secret.Id,
+            ExpectedResourceVersion = secret.ResourceVersion,
+            RefreshUse = new Wire.SecretRefreshUse(),
+            RequestId = options?.RequestId ?? "",
+        };
+        request.RefreshUse.AllowedEndpoints.AddRange(allowedEndpoints);
+        var response = await core.UnaryAsync(o => core.Grpc.SetSecretRefreshUseAsync(request, o), cancellationToken).ConfigureAwait(false);
+        return ToDomain(response.Secret);
+    }
+
+    /// <summary>The argument checks <see cref="ISecretClient.SetAllowedEndpointsAsync"/> makes before it calls the gateway.</summary>
+    internal static void ValidateEndpointEdit(Secret secret, IReadOnlyList<string> allowedEndpoints, string workspace)
+    {
+        ArgumentNullException.ThrowIfNull(secret);
+        ArgumentNullException.ThrowIfNull(allowedEndpoints);
+        if (string.IsNullOrWhiteSpace(secret.Name))
+        {
+            throw new ArgumentException("the secret has no name", nameof(secret));
+        }
+
+        if (string.IsNullOrEmpty(secret.Id) || secret.ResourceVersion == 0)
+        {
+            throw new ArgumentException("the secret has no id or resource version; read it with GetAsync first", nameof(secret));
+        }
+
+        if (secret.Workspace.Length > 0 && !string.Equals(secret.Workspace, workspace, StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"the secret belongs to workspace '{secret.Workspace}', not '{workspace}'", nameof(secret));
+        }
+
+        if (allowedEndpoints.Any(string.IsNullOrEmpty))
+        {
+            throw new ArgumentException("allowed endpoints must not be empty strings", nameof(allowedEndpoints));
+        }
     }
 
     private static Wire.SecretRefreshUse? ToWire(SecretRefreshUse? use)

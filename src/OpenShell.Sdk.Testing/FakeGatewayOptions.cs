@@ -74,6 +74,14 @@ public sealed record FakeGatewayOptions
     public bool SecretRevealEnabled { get; init; } = true;
 
     /// <summary>
+    /// Whether <see cref="ISecretClient.SetAllowedEndpointsAsync"/> is served (<c>enable_secret_endpoint_updates</c>,
+    /// v0.1.12, off by default on a real gateway, which also requires an operator mTLS identity that the fake does not
+    /// model). When <see langword="false"/>, the edit fails with <see cref="OpenShellErrorKind.Conflict"/>, as the
+    /// gateway's <c>FailedPrecondition</c> maps.
+    /// </summary>
+    public bool SecretEndpointUpdatesEnabled { get; init; } = true;
+
+    /// <summary>
     /// How long a sandbox deletion takes. Zero deletes immediately and reports <see cref="DeletionOutcome.Completed"/>;
     /// a positive delay reports <see cref="DeletionOutcome.Accepted"/> and removes the sandbox after the delay.
     /// </summary>
