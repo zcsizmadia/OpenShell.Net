@@ -67,6 +67,8 @@ await Run("Providers.Secrets", async () =>
     var status = (await fake.Providers.Refresh.GetStatusAsync("my-graph")).Single();
     Check(status.MaterialSecrets["client_secret"] == "graph-client-secret", "the refresh does not reference the secret");
     Check((await fake.Secrets.RevealAsync("graph-client-secret")).Value == "client-secret-rotated", "the secret was not rotated");
+    await Providers.SecretEndpointsAsync(fake);
+    Check((await fake.Secrets.GetAsync("graph-client-secret")).RefreshUse!.AllowedEndpoints.Single().Contains("fabrikam", StringComparison.Ordinal), "the endpoints were not replaced");
 });
 
 await Run("ExecAndStreaming", async () =>

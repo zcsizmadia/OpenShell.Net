@@ -17,7 +17,7 @@ public sealed record ServiceRouteEndpoint(string Host, uint Port);
 
 /// <summary>
 /// An application route a sandbox supervisor installed and the gateway accepted. It is evidence of installation, not
-/// of application health or ingress readiness, and it stops being valid at <see cref="ExpiresAt"/>.
+/// of application health or ingress readiness.
 /// </summary>
 public sealed record DiscoveredServiceRoute
 {
@@ -36,19 +36,22 @@ public sealed record DiscoveredServiceRoute
     /// <summary>The supervisor endpoint to dial; null when the gateway omitted it.</summary>
     public ServiceRouteEndpoint? Endpoint { get; init; }
 
-    /// <summary>Opaque identity of the installation; changes when the owner, backend, or declaration is replaced, not on lease renewal.</summary>
+    /// <summary>Opaque identity of the installation; changes when the attachment, backend, or declaration is replaced, not when the supervisor reconnects.</summary>
     public string InstallationVersion { get; init; } = "";
 
     /// <summary>Resource version of the service declaration.</summary>
     public ulong DeclarationRevision { get; init; }
 
-    /// <summary>When the installation lease expires; do not use the route after this time.</summary>
+    /// <summary>
+    /// When to refresh this observation. From v0.1.12 it is a refresh hint for consumers: it neither expires the installed
+    /// route nor grants or revokes serving authority (gateways up to v0.1.11 sent the installation lease expiry).
+    /// </summary>
     public DateTimeOffset? ExpiresAt { get; init; }
 }
 
 /// <summary>A complete view of a workspace's discovered routes. Each snapshot replaces the previous one.</summary>
-/// <param name="Routes">The installed, unexpired routes.</param>
-/// <param name="Revision">Opaque equality token for this view, lease expiries included. It implies no order across gateway replicas or restarts.</param>
+/// <param name="Routes">The installed routes.</param>
+/// <param name="Revision">Opaque equality token for this view, refresh hints included. It implies no order across gateway replicas or restarts.</param>
 public sealed record ServiceRouteSnapshot(IReadOnlyList<DiscoveredServiceRoute> Routes, string Revision);
 
 /// <summary>Options for <see cref="IServiceDiscoveryClient.WatchAsync"/>.</summary>
@@ -70,20 +73,24 @@ public sealed record ServiceRouteWatchOptions
 /// <summary>
 /// Service route discovery for ingress proxies and controllers (the <c>openshell.v1.ServiceDiscovery</c> service, new in
 /// OpenShell v0.1.9), scoped to one workspace. The gateway serves it only when its supervisor app listener is enabled
-/// and otherwise fails with <c>FailedPrecondition</c>. The caller needs the workspace <c>user</c> role.
+/// and otherwise fails with <c>FailedPrecondition</c>. The caller needs the workspace <c>user</c> role. From v0.1.12 the
+/// service is experimental upstream and needs gateway, supervisors, and consumers upgraded together. Reads across all
+/// workspaces, for discovery-only reader identities (<c>OU=discovery</c>), go through
+/// <see cref="OpenShellClient.RawServiceDiscovery"/>.
 /// </summary>
 public interface IServiceDiscoveryClient
 {
-    /// <summary>Reads the installed, unexpired routes of the workspace once.</summary>
+    /// <summary>Reads the installed routes of the workspace once.</summary>
     ValueTask<ServiceRouteSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Streams full replacement snapshots: the current view first, then each changed view, including lease-only
-    /// renewals. The watch reopens when the gateway ends it and reconnects with exponential backoff when the gateway
+    /// Streams full replacement snapshots: the current view first, then each changed view, including refresh-hint-only
+    /// changes. The watch reopens when the gateway ends it and reconnects with exponential backoff when the gateway
     /// becomes unavailable or rejects credentials that expired during the watch; a snapshot whose revision matches the
     /// last one yielded is skipped. Other failures end the
     /// enumeration with an <see cref="OpenShellException"/>. Errors are never empty snapshots: while the watch fails,
-    /// drop cached routes at their <see cref="DiscoveredServiceRoute.ExpiresAt"/>.
+    /// choose how long to keep cached routes; from v0.1.12 <see cref="DiscoveredServiceRoute.ExpiresAt"/> is a refresh
+    /// hint, not a deadline.
     /// </summary>
     IAsyncEnumerable<ServiceRouteSnapshot> WatchAsync(ServiceRouteWatchOptions? options = null, CancellationToken cancellationToken = default);
 }

@@ -5,7 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # .NET SDK feature parity
 
-Target: the union of the Go, Rust, TypeScript, and Python SDK surfaces. Go is the broadest, so the .NET
+Target: the union of the Go, Rust, TypeScript, and Python SDK surfaces (the Python SDK left the upstream repository in
+v0.1.12 and is published on PyPI only). Go is the broadest, so the .NET
 shape follows it, with additions from the other three. Statuses were checked against the code, not carried
 over from the plan.
 
@@ -16,15 +17,15 @@ Sources: G Go, R Rust, T TypeScript, P Python.
 
 | Measure | Result |
 |---|---|
-| User-facing RPCs in the `OpenShell` service | ✅ 74 of 74 called by the curated client (v0.1.10 adds the six workspace secret RPCs and `InlineProviderRefreshSecrets`; v0.1.11 adds none) |
+| User-facing RPCs in the `OpenShell` service | ✅ 75 of 75 called by the curated client (v0.1.10 adds the six workspace secret RPCs and `InlineProviderRefreshSecrets`; v0.1.11 adds none; v0.1.12 adds `SetSecretRefreshUse`) |
 | `SandboxUpdates` service (`UpdateSandbox`, new in v0.1.7; needs compute-driver support and explicit gateway activation) | ✅ curated as `ISandboxClient.UpdateAsync`; also `OpenShellClient.RawSandboxUpdates` |
-| `ServiceDiscovery` service (`GetServiceRouteSnapshot`, `WatchServiceRoutes`, new in v0.1.9; needs the gateway's supervisor app listener) | ✅ curated as `IOpenShellClient.ServiceDiscovery`; also `OpenShellClient.RawServiceDiscovery` |
+| `ServiceDiscovery` service (`GetServiceRouteSnapshot`, `WatchServiceRoutes`, new in v0.1.9; needs the gateway's supervisor app listener) | ✅ curated as `IOpenShellClient.ServiceDiscovery`, one workspace per client; also `OpenShellClient.RawServiceDiscovery`, which the all-workspaces reads of discovery-only readers (v0.1.12) need |
 | Supervisor and sandbox-internal RPCs (`ConnectSupervisor`, `RelayStream`, `PeerRelay`, `Peer*`, `PushSandboxLogs`, `Report*`, `FinalizeMainProcessExit`, `GetSandboxProviderEnvironment`, `GetSandboxProviderAccessToken`, `ExchangeProviderSubjectToken`, `IssueSandboxToken`, `RefreshSandboxToken`, `SubmitPolicyAnalysis`) | Excluded by design; no SDK implements them. Reachable through `OpenShellClient.Raw`. |
 | Extension services (`ComputeDriver`, `CredentialDriver`, `GatewayInterceptor`, `SupervisorMiddleware`) | Excluded: they are contracts to implement, not call |
 
 "Called" means the RPC is wired and unit tested against an in-memory gRPC invoker. See Testing for what has
 and has not run against a real gateway. Counts are against the protos of the NVIDIA/OpenShell release in
-`UPSTREAM_VERSION` (v0.1.11).
+`UPSTREAM_VERSION` (v0.1.12).
 
 ## Client surface (`IOpenShellClient`)
 
@@ -44,7 +45,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Exec | `RunAsync`, `StreamAsync`, `InteractiveAsync` (stdin, resize, cancel), `ExecPythonAsync` | G R T P | ✅ |
 | Files | upload and download for files, streams, and directories (tar over exec) | G | ✅ needs `tar` and `sh` in the sandbox image; files, streams, and directories round-trip against a real sandbox in the Integration workflow |
 | Services | expose, get, list, delete, service exposures at create; application and gateway URLs (`ApplicationUrl`, `GatewayUrl`, `Sandbox.ApplicationServiceUrls`, `Sandbox.GatewayServiceUrls`), with `FakeGatewayOptions.ApplicationBaseUrl` in the fake (v0.1.10); HTTP/2 backends (`BackendHttpVersion`, v0.1.11) | G R T P | ✅ HTTP/2 against a real gateway only as the rejection of a gateway without the supervisor app listener |
-| Service route discovery | `ServiceDiscovery.GetSnapshotAsync`, `WatchAsync` (reopens at the gateway's watch lifetime, skips repeated revisions, reconnects with backoff); fake derives routes from domain services of Ready sandboxes (v0.1.9) | R (raw client only) | ✅ unit and fake; against a real gateway only as the rejection of a gateway without the supervisor app listener |
+| Service route discovery | `ServiceDiscovery.GetSnapshotAsync`, `WatchAsync` (reopens at the gateway's watch lifetime, skips repeated revisions, reconnects with backoff); fake derives routes from domain services of Ready sandboxes (v0.1.9); `ExpiresAt` is a refresh hint from v0.1.12 | R (raw client only) | ✅ unit and fake; against a real gateway only as the rejection of a gateway without the supervisor app listener |
 | SSH | create and revoke session, `TunnelAsync`; direct SSH without a session token when `GetSandbox` advertises `x-openshell-direct-ssh` (v0.1.11); the fake keeps the session-token flow | G T | ✅ |
 | TCP | `ForwardAsync` (duplex stream), `ListenAsync` (local listener) | G T | ✅ |
 | Config | sandbox and gateway config, policy and setting updates, global scope | G T | ✅ |
@@ -53,7 +54,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Provider credentials | `GetCredentialsAsync` (operator-only, values redacted in `ToString`) | T P | ✅ the Integration workflow checks only the rejection: its mTLS client certificate is not an operator (`OU=operator`) identity |
 | Provider profiles | list, get, import, update, lint, delete, platform view; `StablePlaceholder` with a gateway support check (v0.1.7) | G | ✅ lint, import, update, delete, and the platform view run against a real gateway in the Integration workflow, which ships no built-in profiles |
 | Provider refresh | status, configure, rotate, delete; `MaterialSecrets` references, `InlineSecretsAsync`, and the `GitHubAppInstallation` strategy (v0.1.10) | G | ✅ |
-| Workspace secrets | `Secrets`: create (with `RefreshUse`), get, list (label selector), update (null-versus-set fields, compare-and-swap), delete, reveal (operator only; values redacted in `ToString`); fake models the gateway rules and the `enable_workspace_secrets` and reveal settings (v0.1.10) | none: upstream SDKs have no curated method | ✅ create, get, list, update with compare-and-swap, and delete run against a real gateway with secrets enabled in the Integration workflow; reveal only as the rejection of a non-operator |
+| Workspace secrets | `Secrets`: create (with `RefreshUse`), get, list (label selector), update (null-versus-set fields, compare-and-swap), delete, reveal (operator only; values redacted in `ToString`); fake models the gateway rules and the `enable_workspace_secrets` and reveal settings (v0.1.10); `SetAllowedEndpointsAsync` (operator only, compare-and-swap on id and resource version) with the `enable_secret_endpoint_updates` setting in the fake (v0.1.12) | none: upstream SDKs have no curated method | ✅ create, get, list, update with compare-and-swap, and delete run against a real gateway with secrets enabled in the Integration workflow; reveal and endpoint edits only as the rejection of a non-operator |
 | Rootfs staging | `BeginStagingAsync`, `StageAsync`, `RootfsDriverConfig.WithStagingToken` | none | ✅ |
 | Raw access | generated gRPC clients on `OpenShellClient.Raw`, `OpenShellClient.RawSandboxUpdates`, and `OpenShellClient.RawServiceDiscovery`; `SandboxSpec.RawSpec` hook | R T | ✅ |
 | Pagination | `Pager<T>` (items and pages), `ToListAsync` | G R T P | ✅ |
@@ -112,7 +113,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | `AddOpenShellFake()` to swap the fake into a DI container | none | ⬜ |
 | Shared conformance fixtures consumed by tests (`conformance/*.json`) | G T P | ✅ |
 | Unit tests on an in-memory gRPC invoker, on the net8.0, net10.0 and net11.0 runtimes (Linux and Windows CI) | G T P | ✅ |
-| Integration tests against a real gateway (`OPENSHELL_GATEWAY_ADDRESS`) | G | ✅ the Integration workflow (`scripts/integration-gateway.sh`) runs them on pull requests, `main`, and nightly against the upstream gateway release in `UPSTREAM_VERSION` with the Docker driver and mTLS: lifecycle, stop, update and start, exec (one-shot, streaming, interactive), files, watch and logs, TCP forward and listen, SSH session and tunnel (direct when the gateway advertises it), services (HTTP/2 only as the rejection without the supervisor app listener), service discovery (as the rejection of a gateway without the supervisor app listener), config and policy reads, policy draft review, providers and provider profiles, workspace secrets, sandbox provider attach and detach, pagination, and error kinds. Python exec skips because the default image has no `python3`; suspend is checked only as the Docker driver's rejection; provider credential export is checked only as a rejection (no operator certificate); provider refresh is not run (it needs a token endpoint) |
+| Integration tests against a real gateway (`OPENSHELL_GATEWAY_ADDRESS`) | G | ✅ the Integration workflow (`scripts/integration-gateway.sh`) runs them on pull requests, `main`, and nightly against the upstream gateway release in `UPSTREAM_VERSION` with the Docker driver and mTLS: lifecycle, stop, update and start, exec (one-shot, streaming, interactive), files, watch and logs, TCP forward and listen, SSH session and tunnel (direct when the gateway advertises it), services (HTTP/2 only as the rejection without the supervisor app listener), service discovery (as the rejection of a gateway without the supervisor app listener), config and policy reads, policy draft review, providers and provider profiles, workspace secrets (reveal and endpoint edits as rejections), sandbox provider attach and detach, pagination, and error kinds. Python exec skips because the default image has no `python3`; suspend is checked only as the Docker driver's rejection; provider credential export is checked only as a rejection (no operator certificate); provider refresh is not run (it needs a token endpoint) |
 | Testcontainers fixture for a one-command local gateway | none | ⬜ |
 
 ## Packaging, docs, and CI
@@ -130,6 +131,32 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Vendored upstream protos and conformance fixtures, `scripts/sync-upstream.sh` (optional files for fixtures newer than the release), drift check in CI | ✅ the drift check runs in CI and fails on script errors |
 | Weekly upstream sync pull request (`upstream-sync.yml`) | ✅ opened its first pull request for v0.1.10 (#104); it syncs only the vendored files, so SDK support still needs its own change |
 | Editorconfig with analyzer severities and SPDX header enforcement | ✅ |
+
+## Upstream changes in v0.1.12
+
+Reviewed on 2026-12-09 against the ai-openshell/OpenShell v0.1.12 release. OpenShell.Net 0.1.11 was not published;
+0.1.12 is the first release with the v0.1.11 additions below.
+
+- Secret endpoint updates (upstream PR 6277): the operator-only `SetSecretRefreshUse` RPC replaces a workspace
+  secret's `refresh_use.allowed_endpoints` without reading or rewriting the value. It needs the secret's id and
+  resource version (a changed or recreated secret fails with `FailedPrecondition`, so `Conflict`), accepts an empty
+  list to make the secret reveal-only, and is off unless the gateway sets `enable_secret_endpoint_updates`. Curated as
+  `ISecretClient.SetAllowedEndpointsAsync`, which takes the secret as last read, as `openshell secret update-endpoints`
+  does; the fake models the checks, the 16-endpoint limit, and the setting (`FakeGatewayOptions.SecretEndpointUpdatesEnabled`).
+  The Rust SDK has only the raw client.
+- Service discovery (upstream PRs 6183 and 4964): supervisors report installed routes and the gateway acknowledges
+  them (`ServiceAdvertisementAck`) instead of leasing them, so `DiscoveredServiceRoute.expires_at` is now a refresh
+  hint for consumers rather than a serving deadline; the docs here say so. Discovery-only reader identities
+  (`OU=discovery` certificates) may read all active workspaces; the curated client stays per workspace, and
+  `OpenShellClient.RawServiceDiscovery` takes an all-workspaces selector. Upstream marks discovery experimental and
+  asks for gateways, supervisors, and consumers to be upgraded together.
+- The Python SDK left the upstream repository (upstream PR 6197) and is published on PyPI only; the parity target is
+  unchanged.
+- Warm sandbox capacity, gateway service authentication, gateway config drop-ins (`gateway.d/`), Helm resource
+  defaults, OCSF process and policy-generation events, `firewall_rule.name` semantics, the CLI `--gw`/`--ws` aliases,
+  Git-filtered upload filenames, and middleware retries during rolling restarts are gateway, CLI, and deployment
+  changes. `PeerNotifyConfigUpdateRequest.discovery` and `ServiceRouteLease` deprecation are gateway-internal. No other
+  SDK-facing change.
 
 ## Upstream changes in v0.1.11
 

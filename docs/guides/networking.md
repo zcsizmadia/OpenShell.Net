@@ -45,13 +45,13 @@ From OpenShell v0.1.10 a service can have two addresses. When the gateway has an
 
 ### Service route discovery
 
-Ingress proxies and controllers can discover the routes that sandbox supervisors installed for a workspace through `client.ServiceDiscovery` (the `openshell.v1.ServiceDiscovery` service, new in OpenShell v0.1.9). `GetSnapshotAsync` reads them once; `WatchAsync` streams a full replacement snapshot first and again whenever the view changes, including lease renewals:
+Ingress proxies and controllers can discover the routes that sandbox supervisors installed for a workspace through `client.ServiceDiscovery` (the `openshell.v1.ServiceDiscovery` service, new in OpenShell v0.1.9). `GetSnapshotAsync` reads them once; `WatchAsync` streams a full replacement snapshot first and again whenever the view changes:
 
 [!code-csharp[](../snippets/Networking.cs#ServiceDiscovery)]
 
-The gateway ends each watch after a bounded lifetime (one minute); `WatchAsync` reopens it, skips a snapshot whose `Revision` it already returned, and reconnects with backoff when the gateway is unavailable. Set `ServiceRouteWatchOptions.Reconnect` to `false` to end at the gateway's bound instead. A route proves installation, not application health, and is valid only until `ExpiresAt`: an error is never an empty snapshot, so while the watch fails, drop cached routes as they expire.
+The gateway ends each watch after a bounded lifetime (one minute); `WatchAsync` reopens it, skips a snapshot whose `Revision` it already returned, and reconnects with backoff when the gateway is unavailable. Set `ServiceRouteWatchOptions.Reconnect` to `false` to end at the gateway's bound instead. A route proves installation, not application health. An error is never an empty snapshot, so while the watch fails, decide how long to keep serving cached routes. Up to v0.1.11, `ExpiresAt` was the installation lease deadline; from v0.1.12 the gateway acknowledges route reports instead of leasing them, and `ExpiresAt` is only a hint for when to refresh.
 
-The gateway serves discovery only when its supervisor app listener is enabled and otherwise fails with `Conflict` (`FailedPrecondition`). The caller needs the workspace `user` role, and the gateway rejects all-workspace selectors, so each `InWorkspace` view watches one workspace.
+The gateway serves discovery only when its supervisor app listener is enabled and otherwise fails with `Conflict` (`FailedPrecondition`). The caller needs the workspace `user` role, and each `InWorkspace` view watches one workspace. From v0.1.12 a discovery-only reader identity (an `OU=discovery` client certificate with a grant under `[openshell.gateway.auth.discovery]`) can also read all active workspaces at once; use `OpenShellClient.RawServiceDiscovery` with an all-workspaces selector for that. Upstream marks discovery experimental in v0.1.12 and asks for gateways, supervisors, and discovery consumers to be upgraded together.
 
 ## Multi-replica gateways
 

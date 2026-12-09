@@ -39,7 +39,7 @@ Waits use the same clock: a `WaitReadyAsync` with a `FakeTimeProvider` completes
 
 [!code-csharp[](../snippets/Testing.cs#Failures)]
 
-Other switches in <xref:OpenShell.Testing.FakeGatewayOptions>: `SupportsSuspendResume`, `SandboxUpdatesEnabled`, `ServiceDiscoveryEnabled`, and `WorkspaceSecretsEnabled` (to test the `Conflict` paths), `SecretRevealEnabled` (`PermissionDenied`), `ApplicationBaseUrl` (application service URLs, and the app listener that HTTP/2 services need), `AutoCreateWorkspaces`, `DefaultPageSize`, `RootfsMaxBytes`, `GatewayVersion`, and `BuiltinProfiles`.
+Other switches in <xref:OpenShell.Testing.FakeGatewayOptions>: `SupportsSuspendResume`, `SandboxUpdatesEnabled`, `ServiceDiscoveryEnabled`, and `WorkspaceSecretsEnabled` (to test the `Conflict` paths), `SecretRevealEnabled` (`PermissionDenied`), `SecretEndpointUpdatesEnabled` (`Conflict`), `ApplicationBaseUrl` (application service URLs, and the app listener that HTTP/2 services need), `AutoCreateWorkspaces`, `DefaultPageSize`, `RootfsMaxBytes`, `GatewayVersion`, and `BuiltinProfiles`.
 
 ## Logs, events, and watches
 
