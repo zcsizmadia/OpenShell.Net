@@ -9,11 +9,12 @@
 #
 # For example: scripts/ci.sh build && scripts/integration-gateway.sh scripts/ci.sh integration
 #
-# Linux only (x86_64 or aarch64), with Docker, curl, openssl, and python3. It mirrors upstream's
-# e2e/with-docker-gateway.sh (host, non-container branch) at the tag in UPSTREAM_VERSION:
-#   - downloads the openshell-gateway and openshell-driver-docker release binaries for that tag and verifies
-#     their SHA-256 checksums (falling back to the same binaries in quay.io/ai-openshell/gateway:<version> if a
-#     download fails);
+# Linux only (x86_64 or aarch64), with Docker, curl, openssl, and python3. It follows upstream's
+# e2e/with-docker-gateway.sh (host, non-container branch) as of v0.1.12; v0.1.13 removed it, and the Docker
+# driver's e2e tests moved to ai-openshell/desktop. For the tag in UPSTREAM_VERSION it:
+#   - downloads the openshell-gateway release binary for that tag, and the openshell-driver-docker release binary
+#     for the driver tag (see below), and verifies their SHA-256 checksums (falling back to the same binary in
+#     quay.io/ai-openshell/gateway:<version> of that tag if a download fails);
 #   - pulls quay.io/ai-openshell/{supervisor,sandbox}:<version> and the default sandbox image;
 #   - generates the gateway PKI (`openshell-gateway generate-certs`) and the Ed25519 gateway JWT keys;
 #   - starts the gateway on 127.0.0.1 with TLS and mTLS client authentication, and waits for /healthz.
@@ -25,6 +26,7 @@
 #   OPENSHELL_INTEGRATION_LOG_DIR      where the gateway log and, on failure, sandbox container logs are
 #                                      written (default: TestResults/integration-gateway)
 #   OPENSHELL_INTEGRATION_CACHE_DIR    where the gateway binary is downloaded (default: .cache/integration-gateway)
+#   OPENSHELL_INTEGRATION_DRIVER_TAG   release tag of the openshell-driver-docker binary (default: v0.1.12)
 #   OPENSHELL_DOTNET_SDK_TEST_IMAGE    default sandbox image (default: nvcr.io/nvidia/base/ubuntu:24.04)
 set -euo pipefail
 
@@ -70,21 +72,27 @@ pull() {
 # ── Gateway and Docker driver binaries ───────────────────────────────
 # From v0.1.11 the gateway launches the Docker compute driver as a separate binary (upstream PR 5914). It is
 # installed next to the gateway, one of the places the gateway searches, and named in driver_dir below.
-release_url="https://github.com/ai-openshell/OpenShell/releases/download/$tag"
+# From v0.1.13 core releases no longer publish the driver, and the gateway image no longer contains it (upstream
+# PRs 6423, 6463, 6470): it moved to ai-openshell/desktop, which has no releases yet. Until it has, the gateway
+# runs with the v0.1.12 driver. The v0.1.13 gateway-to-driver protocol only adds fields and drops the experimental
+# app-endpoint service, which no test here uses.
+driver_tag="${OPENSHELL_INTEGRATION_DRIVER_TAG:-v0.1.12}"
+release_url="https://github.com/ai-openshell/OpenShell/releases/download"
 gateway_image="$registry/gateway:$version"
-bin_dir="$cache_dir/$tag-$target"
+driver_image="$registry/gateway:${driver_tag#v}"
+bin_dir="$cache_dir/$tag-docker-$driver_tag-$target"
 gateway_bin="$bin_dir/openshell-gateway"
 driver_bin="$bin_dir/openshell-driver-docker"
 
 # A release tarball, checked against the named SHA-256 list of the release. Returns non-zero when a download
-# fails; a checksum mismatch is fatal. Usage: download_release_binary <binary name> <checksums file>
+# fails; a checksum mismatch is fatal. Usage: download_release_binary <binary name> <checksums file> <release tag>
 download_release_binary() {
-  local name=$1 sums=$2 asset download expected actual found
+  local name=$1 sums=$2 release=$3 asset download expected actual found
   asset="$name-$target.tar.gz"
   download="$(mktemp -d)"
-  echo "Downloading $asset ($tag)..."
-  if ! curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$download/$asset" "$release_url/$asset" \
-    || ! curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$download/checksums.txt" "$release_url/$sums"; then
+  echo "Downloading $asset ($release)..."
+  if ! curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$download/$asset" "$release_url/$release/$asset" \
+    || ! curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$download/checksums.txt" "$release_url/$release/$sums"; then
     rm -rf "$download"
     return 1
   fi
@@ -98,34 +106,34 @@ download_release_binary() {
   [[ -n "$found" ]] || die "$name not found in $asset"
   install -m 0755 "$found" "$bin_dir/$name"
   rm -rf "$download"
-  echo "Verified $asset against $sums."
+  echo "Verified $asset ($release) against $sums."
 }
 
-# Fallback: the same prebuilt binaries from the release's gateway image (deploy/docker/Dockerfile.gateway copies
-# the gateway to /usr/local/bin and the drivers to /usr/libexec/openshell). GitHub release downloads
-# intermittently answer 504 from Actions runners.
-extract_image_binaries() {
-  local container
-  pull "$gateway_image"
-  echo "Using openshell-gateway and openshell-driver-docker from $gateway_image ($(docker image inspect --format '{{index .RepoDigests 0}}' "$gateway_image"))."
-  container="$(docker create "$gateway_image")"
+# Fallback: the same prebuilt binary from a release's gateway image (deploy/docker/Dockerfile.gateway copies the
+# gateway to /usr/local/bin and, up to v0.1.12, the drivers to /usr/libexec/openshell). GitHub release downloads
+# intermittently answer 504 from Actions runners. Usage: extract_image_binary <image> <path in the image> <target>
+extract_image_binary() {
+  local image=$1 source=$2 dest=$3 container
+  pull "$image"
+  echo "Using $(basename "$source") from $image ($(docker image inspect --format '{{index .RepoDigests 0}}' "$image"))."
+  container="$(docker create "$image")"
   mkdir -p "$bin_dir"
-  docker cp "$container:/usr/local/bin/openshell-gateway" "$bin_dir/openshell-gateway.tmp"
-  docker cp "$container:/usr/libexec/openshell/openshell-driver-docker" "$bin_dir/openshell-driver-docker.tmp"
+  docker cp "$container:$source" "$dest.tmp"
   docker rm "$container" >/dev/null
-  install -m 0755 "$bin_dir/openshell-gateway.tmp" "$gateway_bin"
-  install -m 0755 "$bin_dir/openshell-driver-docker.tmp" "$driver_bin"
-  rm -f "$bin_dir/openshell-gateway.tmp" "$bin_dir/openshell-driver-docker.tmp"
+  install -m 0755 "$dest.tmp" "$dest"
+  rm -f "$dest.tmp"
 }
 
-if [[ ! -x "$gateway_bin" || ! -x "$driver_bin" ]]; then
-  if ! download_release_binary openshell-gateway openshell-gateway-checksums-sha256.txt \
-    || ! download_release_binary openshell-driver-docker openshell-checksums-sha256.txt; then
-    echo "WARNING: a release download failed; falling back to the gateway image." >&2
-    extract_image_binaries
-  fi
+if [[ ! -x "$gateway_bin" ]] && ! download_release_binary openshell-gateway openshell-gateway-checksums-sha256.txt "$tag"; then
+  echo "WARNING: the gateway download failed; falling back to the gateway image." >&2
+  extract_image_binary "$gateway_image" /usr/local/bin/openshell-gateway "$gateway_bin"
+fi
+if [[ ! -x "$driver_bin" ]] && ! download_release_binary openshell-driver-docker openshell-checksums-sha256.txt "$driver_tag"; then
+  echo "WARNING: the driver download failed; falling back to the $driver_tag gateway image." >&2
+  extract_image_binary "$driver_image" /usr/libexec/openshell/openshell-driver-docker "$driver_bin"
 fi
 "$gateway_bin" --version
+echo "Docker compute driver: openshell-driver-docker $driver_tag"
 
 # ── Images ───────────────────────────────────────────────────────────
 pull "$supervisor_image"
@@ -210,8 +218,6 @@ config="$workdir/gateway.toml"
   printf '[openshell]\nversion = 2\n\n'
   printf '[openshell.gateway]\nlog_level = "info"\n'
   printf 'driver_dir = %s\n' "$(toml_string "$bin_dir")"
-  # Lets the tests change a stopped sandbox in place (UpdateSandbox); upstream leaves it off by default.
-  printf 'enable_sandbox_updates = true\n'
   # Lets the tests manage workspace secrets (v0.1.10); upstream leaves them off by default. Reveal stays off.
   printf 'enable_workspace_secrets = true\n'
   printf 'guest_tls_ca = %s\n\n' "$(toml_string "$pki/ca.crt")"

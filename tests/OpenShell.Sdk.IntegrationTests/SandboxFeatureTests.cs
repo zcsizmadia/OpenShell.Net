@@ -151,7 +151,7 @@ public class SandboxFeatureTests
         var stopped = await client.Sandboxes.WaitStoppedAsync(sandbox.Name, new WaitOptions { Timeout = TimeSpan.FromMinutes(3) }, cancellationToken);
         await Assert.That(stopped.Phase).IsEqualTo(SandboxPhase.Stopped);
 
-        // The gateway runs with enable_sandbox_updates; labels can change on every compute driver. Right after the
+        // Sandbox updates are always on from v0.1.13; labels can change on every compute driver. Right after the
         // stop the gateway may still record status changes, and a compare-and-swap update then loses with Aborted
         // ("concurrent modification"), so re-read the version and retry, as a real caller would.
         Sandbox updated;
