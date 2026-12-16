@@ -31,6 +31,8 @@ SPDX-License-Identifier: Apache-2.0
 
 Pass `null` as the name to let the gateway generate one, and read it from the returned `Sandbox.Name`. `SandboxSpec.Template` (<xref:OpenShell.SandboxTemplateSpec>) sets driver-level details such as the runtime class, resources, and driver configuration; `SandboxSpec.Policy` is the generated `SandboxPolicy` wire type (see [Policy](policy.md)); `SandboxSpec.RawSpec` adjusts the wire request for fields the curated shape does not cover (see [Raw gRPC access](raw-grpc.md)).
 
+From OpenShell v0.1.13, a create that the compute driver refuses for lack of capacity fails with `RESOURCE_EXHAUSTED` instead of `INTERNAL`. The SDK reports it as `Unknown`; check `GrpcStatusCode` for `StatusCode.ResourceExhausted` (see [Errors](errors.md)).
+
 ### Retrying creates
 
 A create is never retried by default, because it can fail after the gateway stored the sandbox. From OpenShell v0.1.11, `CreateSandboxOptions.Retry` (<xref:OpenShell.CreateRetryOptions>) opts in to the retry policy of the Rust SDK: a create that loses the gateway's mutation lock (<xref:OpenShell.OpenShellException.IsMutationLockTimeout>) is repeated after the gateway's suggested delay, and a named create that finds the name held by a sandbox that is still being deleted waits for it to go. A live sandbox under the name, or a different sandbox that took it over, still fails with `AlreadyExists`.
@@ -76,14 +78,14 @@ Repeating a suspend while suspending or suspended, or a resume while it is start
 
 ## Update a stopped sandbox
 
-A gateway with `[openshell.gateway] enable_sandbox_updates = true` can change a stopped sandbox in place. Pass the resource version you read (compare-and-swap), and set only what changes: a null property in <xref:OpenShell.SandboxUpdate> is left alone, while an empty collection replaces the value with nothing. The update does not start the sandbox.
+The gateway can change a stopped sandbox in place. From OpenShell v0.1.13 sandbox updates are always on; earlier gateways serve them only with `[openshell.gateway] enable_sandbox_updates = true`. Pass the resource version you read (compare-and-swap), and set only what changes: a null property in <xref:OpenShell.SandboxUpdate> is left alone, while an empty collection replaces the value with nothing. The update does not start the sandbox.
 
 [!code-csharp[](../snippets/Sandboxes.cs#Update)]
 
 | Failure | Kind |
 | --- | --- |
 | The resource version is stale | `Conflict` (`ABORTED`) |
-| The sandbox is running, or the gateway has the feature off | `Conflict` (`FAILED_PRECONDITION`) |
+| The sandbox is running, or a gateway before v0.1.13 has the feature off | `Conflict` (`FAILED_PRECONDITION`) |
 | Image, command, or environment change on a compute driver that does not support it (only Kubernetes at first) | `Unimplemented` |
 
 Label and annotation changes work on every driver; gateway-owned keys are preserved and system keys are rejected. An empty `Command` runs the image's default shell, and an empty `Environment` clears the sandbox-level overrides (template defaults remain). With `UpdateSandboxOptions.RequestId` the gateway admits a retried update at most once. If an update fails part-way, it stays pending and blocks start and stop; finish it with `ResumePendingUpdateAsync`:

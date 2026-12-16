@@ -45,8 +45,9 @@ public interface ISandboxClient
     ValueTask<Sandbox> ResumeAsync(string name, ResumeSandboxOptions? options = null, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Changes the configuration of a stopped sandbox through the <c>SandboxUpdates</c> service, which the gateway serves
-    /// only when <c>[openshell.gateway] enable_sandbox_updates = true</c>. The update does not start the sandbox.
+    /// Changes the configuration of a stopped sandbox through the <c>SandboxUpdates</c> service, which gateways from
+    /// v0.1.13 always serve, and earlier ones only when <c>[openshell.gateway] enable_sandbox_updates = true</c>. The
+    /// update does not start the sandbox.
     /// </summary>
     /// <remarks>
     /// <para>

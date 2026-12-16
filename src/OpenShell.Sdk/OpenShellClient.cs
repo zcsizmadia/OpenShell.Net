@@ -161,8 +161,8 @@ public sealed class OpenShellClient : IOpenShellClient
 
     /// <summary>
     /// The generated gRPC client for the separate <c>openshell.v1.SandboxUpdates</c> service, on the same connection,
-    /// authentication, retry, and telemetry pipeline as <see cref="Raw"/>. The gateway serves it only when sandbox
-    /// updates are enabled (<c>[openshell.gateway] enable_sandbox_updates = true</c>).
+    /// authentication, retry, and telemetry pipeline as <see cref="Raw"/>. Gateways from v0.1.13 always serve it; earlier
+    /// ones only when sandbox updates are enabled (<c>[openshell.gateway] enable_sandbox_updates = true</c>).
     /// </summary>
     public Openshell.V1.SandboxUpdates.SandboxUpdatesClient RawSandboxUpdates => _core.SandboxUpdates;
 
