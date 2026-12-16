@@ -17,15 +17,15 @@ Sources: G Go, R Rust, T TypeScript, P Python.
 
 | Measure | Result |
 |---|---|
-| User-facing RPCs in the `OpenShell` service | ✅ 75 of 75 called by the curated client (v0.1.10 adds the six workspace secret RPCs and `InlineProviderRefreshSecrets`; v0.1.11 adds none; v0.1.12 adds `SetSecretRefreshUse`) |
-| `SandboxUpdates` service (`UpdateSandbox`, new in v0.1.7; needs compute-driver support and explicit gateway activation) | ✅ curated as `ISandboxClient.UpdateAsync`; also `OpenShellClient.RawSandboxUpdates` |
+| User-facing RPCs in the `OpenShell` service | ✅ 75 of 75 called by the curated client (v0.1.10 adds the six workspace secret RPCs and `InlineProviderRefreshSecrets`; v0.1.11 adds none; v0.1.12 adds `SetSecretRefreshUse`; v0.1.13 adds none) |
+| `SandboxUpdates` service (`UpdateSandbox`, new in v0.1.7; needs compute-driver support, and gateway activation before v0.1.13) | ✅ curated as `ISandboxClient.UpdateAsync`; also `OpenShellClient.RawSandboxUpdates` |
 | `ServiceDiscovery` service (`GetServiceRouteSnapshot`, `WatchServiceRoutes`, new in v0.1.9; needs the gateway's supervisor app listener) | ✅ curated as `IOpenShellClient.ServiceDiscovery`, one workspace per client; also `OpenShellClient.RawServiceDiscovery`, which the all-workspaces reads of discovery-only readers (v0.1.12) need |
 | Supervisor and sandbox-internal RPCs (`ConnectSupervisor`, `RelayStream`, `PeerRelay`, `Peer*`, `PushSandboxLogs`, `Report*`, `FinalizeMainProcessExit`, `GetSandboxProviderEnvironment`, `GetSandboxProviderAccessToken`, `ExchangeProviderSubjectToken`, `IssueSandboxToken`, `RefreshSandboxToken`, `SubmitPolicyAnalysis`) | Excluded by design; no SDK implements them. Reachable through `OpenShellClient.Raw`. |
 | Extension services (`ComputeDriver`, `CredentialDriver`, `GatewayInterceptor`, `SupervisorMiddleware`) | Excluded: they are contracts to implement, not call |
 
 "Called" means the RPC is wired and unit tested against an in-memory gRPC invoker. See Testing for what has
 and has not run against a real gateway. Counts are against the protos of the NVIDIA/OpenShell release in
-`UPSTREAM_VERSION` (v0.1.12).
+`UPSTREAM_VERSION` (v0.1.13).
 
 ## Client surface (`IOpenShellClient`)
 
@@ -131,6 +131,33 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Vendored upstream protos and conformance fixtures, `scripts/sync-upstream.sh` (optional files for fixtures newer than the release), drift check in CI | ✅ the drift check runs in CI and fails on script errors |
 | Weekly upstream sync pull request (`upstream-sync.yml`) | ✅ opened its first pull request for v0.1.10 (#104); it syncs only the vendored files, so SDK support still needs its own change |
 | Editorconfig with analyzer severities and SPDX header enforcement | ✅ |
+
+## Upstream changes in v0.1.13
+
+Reviewed on 2026-12-16 against the ai-openshell/OpenShell v0.1.13 release. Only `sandbox.proto` changed among the
+vendored protos; no RPC, service, or curated type was added.
+
+- Endpoint forwarding (upstream PR 6554): `NetworkEndpoint.forward_request_id` sends `X-OpenShell-Request-ID`
+  upstream, and `forward_trace_context` forwards the supervisor's W3C trace context. Policies are the generated wire
+  types, so both are available as `ForwardRequestId` and `ForwardTraceContext`; a unit test checks they reach the
+  gateway on create. `captured_labels` (upstream PR 6504) is on the supervisor settings messages only.
+- Sandbox updates are always on (upstream PR 6351); `enable_sandbox_updates = false` no longer turns them off. The
+  docs say activation applies only before v0.1.13, and the Integration workflow no longer sets it. The fake keeps
+  `FakeGatewayOptions.SandboxUpdatesEnabled` to model older gateways.
+- Service discovery registers application endpoints only through shared supervisors (upstream PRs 6364, 6563); the
+  networking guide says so. No SDK change.
+- A create that the driver refuses for capacity fails with `RESOURCE_EXHAUSTED` instead of `INTERNAL` (upstream PR
+  6456). It maps to `OpenShellErrorKind.Unknown`, with the status in `GrpcStatusCode`; the sandboxes guide says so.
+- Core releases no longer publish the Docker, Podman, and VM driver binaries, and the gateway image ships only the
+  gateway (upstream PRs 6423, 6463, 6470); the drivers moved to ai-openshell/desktop, which has no releases yet, and
+  upstream's `e2e/with-docker-gateway.sh` is gone. The Integration workflow runs the v0.1.13 gateway with the
+  checksum-verified v0.1.12 `openshell-driver-docker` (`OPENSHELL_INTEGRATION_DRIVER_TAG`). The v0.1.13
+  gateway-to-driver protocol only adds fields (`DriverRuntimeTermination`, a TLS reload interval) and drops the
+  experimental `ComputeDriverAppEndpoints` service, which no test here uses.
+- OTLP endpoint validation and TLS reload, Kubernetes node supervisors, `empty_dir` workspaces, OOM restarts, Helm
+  rollout defaults, cosign signatures, OCSF labels and `process.user`, supervisor and database metrics, trusted DNS
+  servers, Windows named-pipe drivers, proxy JSON-RPC/MCP/GraphQL hardening, and endpoint overlap checks are gateway,
+  supervisor, and deployment changes. No other SDK-facing change.
 
 ## Upstream changes in v0.1.12
 

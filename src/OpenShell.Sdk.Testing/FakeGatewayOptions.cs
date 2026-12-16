@@ -39,8 +39,9 @@ public sealed record FakeGatewayOptions
     public bool SupportsSuspendResume { get; init; } = true;
 
     /// <summary>
-    /// Whether the gateway serves sandbox updates (<c>[openshell.gateway] enable_sandbox_updates</c>, off by default on a
-    /// real gateway). When <see langword="false"/>, updates fail with <see cref="OpenShellErrorKind.Conflict"/>.
+    /// Whether the gateway serves sandbox updates. Gateways from v0.1.13 always do; set it to <see langword="false"/> to
+    /// model an earlier gateway without <c>[openshell.gateway] enable_sandbox_updates</c>, where updates fail with
+    /// <see cref="OpenShellErrorKind.Conflict"/>.
     /// </summary>
     public bool SandboxUpdatesEnabled { get; init; } = true;
 

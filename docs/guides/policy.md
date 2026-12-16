@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 A sandbox policy sets what the workload may do: filesystem and process rules fixed at creation, and network rules that can change while it runs. When the workload is denied network access, the gateway can propose rules as a *draft*, in chunks, for a person (or your code) to review.
 
-The policy types are the generated wire types from `openshell.sandbox.v1` (`Openshell.Sandbox.V1.SandboxPolicy`, `NetworkPolicyRule`, ...), as in the TypeScript SDK; there is no policy builder.
+The policy types are the generated wire types from `openshell.sandbox.v1` (`Openshell.Sandbox.V1.SandboxPolicy`, `NetworkPolicyRule`, ...), as in the TypeScript SDK; there is no policy builder. New gateway fields therefore reach you with the protos; for example, from OpenShell v0.1.13 a `NetworkEndpoint` can set `ForwardRequestId` to send `X-OpenShell-Request-ID` upstream, and `ForwardTraceContext` to forward the supervisor's W3C trace context.
 
 ## Review draft chunks
 
