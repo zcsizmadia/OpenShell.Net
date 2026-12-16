@@ -192,4 +192,27 @@ public class UpstreamCatchUpTests
             new WireSandbox.SandboxPolicy(),
             new SetPolicyOptions { Annotations = new Dictionary<string, string> { ["openshell.ai/note"] = "ok" } });
     }
+
+    [Test]
+    public async Task Endpoint_request_id_and_trace_context_forwarding_reach_the_gateway()
+    {
+        // v0.1.13 (upstream PR 6554): NetworkEndpoint.forward_request_id and forward_trace_context.
+        Wire.CreateSandboxRequest? seen = null;
+        var invoker = new FakeCallInvoker().Unary<Wire.CreateSandboxRequest, Wire.SandboxResponse>("CreateSandbox", r =>
+        {
+            seen = r;
+            return ClientTests.SandboxReply("sb", Wire.SandboxPhase.Provisioning);
+        });
+        using var client = ClientTests.NewClient(invoker);
+        var rule = new WireSandbox.NetworkPolicyRule { Name = "api" };
+        rule.Endpoints.Add(new WireSandbox.NetworkEndpoint { Host = "api.example.com", Port = 443, ForwardRequestId = true, ForwardTraceContext = true });
+        var policy = new WireSandbox.SandboxPolicy();
+        policy.NetworkPolicies.Add("api", rule);
+
+        await client.Sandboxes.CreateAsync("sb", new SandboxSpec { Image = "img", Policy = policy });
+
+        var endpoint = seen!.Spec.Policy.NetworkPolicies["api"].Endpoints.Single();
+        await Assert.That(endpoint.ForwardRequestId).IsTrue();
+        await Assert.That(endpoint.ForwardTraceContext).IsTrue();
+    }
 }
