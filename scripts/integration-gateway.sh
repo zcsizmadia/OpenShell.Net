@@ -74,7 +74,7 @@ pull() {
 # installed next to the gateway, one of the places the gateway searches, and named in driver_dir below.
 # From v0.1.13 core releases no longer publish the driver, and the gateway image no longer contains it (upstream
 # PRs 6423, 6463, 6470): it moved to ai-openshell/desktop, which has no releases yet. Until it has, the gateway
-# runs with the v0.1.12 driver. The v0.1.13 gateway-to-driver protocol only adds fields and drops the experimental
+# runs with the v0.1.12 driver. Since then the gateway-to-driver protocol only adds fields and drops the experimental
 # app-endpoint service, which no test here uses.
 driver_tag="${OPENSHELL_INTEGRATION_DRIVER_TAG:-v0.1.12}"
 release_url="https://github.com/ai-openshell/OpenShell/releases/download"
@@ -220,6 +220,8 @@ config="$workdir/gateway.toml"
   printf 'driver_dir = %s\n' "$(toml_string "$bin_dir")"
   # Lets the tests manage workspace secrets (v0.1.10); upstream leaves them off by default. Reveal stays off.
   printf 'enable_workspace_secrets = true\n'
+  # Lets the tests create child sandboxes (v0.1.14, experimental); upstream leaves them off by default.
+  printf 'experimental_enable_child_sandboxes = true\n'
   printf 'guest_tls_ca = %s\n\n' "$(toml_string "$pki/ca.crt")"
   printf '[openshell.gateway.gateway_jwt]\n'
   printf 'signing_key_path = %s\n' "$(toml_string "$jwt/signing.pem")"

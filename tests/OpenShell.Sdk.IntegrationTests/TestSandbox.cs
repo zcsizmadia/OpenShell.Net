@@ -50,13 +50,14 @@ internal sealed class TestSandbox : IAsyncDisposable
         CreateAsync(client, prefix, new SandboxSpec { Image = GatewayFixture.Image }, cancellationToken);
 
     /// <summary>Creates a sandbox from <paramref name="spec"/> and waits until it is ready.</summary>
-    public static async Task<TestSandbox> CreateAsync(OpenShellClient client, string prefix, SandboxSpec spec, CancellationToken cancellationToken)
+    public static async Task<TestSandbox> CreateAsync(
+        OpenShellClient client, string prefix, SandboxSpec spec, CancellationToken cancellationToken, string? parent = null)
     {
         var name = GatewayFixture.UniqueName(prefix);
         var created = await client.Sandboxes.CreateAsync(
             name,
             spec,
-            new CreateSandboxOptions { Labels = new Dictionary<string, string> { ["sdk"] = "dotnet" } },
+            new CreateSandboxOptions { Labels = new Dictionary<string, string> { ["sdk"] = "dotnet" }, Parent = parent },
             cancellationToken);
         var sandbox = new TestSandbox(client, created);
         try
