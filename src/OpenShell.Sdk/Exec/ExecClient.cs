@@ -51,7 +51,15 @@ public sealed record ExecOutput(bool IsStdErr, ReadOnlyMemory<byte> Data) : Exec
 
 /// <summary>The terminal event carrying the command exit code.</summary>
 /// <param name="ExitCode">The exit code of the command.</param>
-public sealed record ExecExit(int ExitCode) : ExecEvent;
+public sealed record ExecExit(int ExitCode) : ExecEvent
+{
+    /// <summary>
+    /// True when the gateway ended the exec at <see cref="ExecOptions.Timeout"/> (v0.1.14). <see cref="ExitCode"/> is then
+    /// 124, and the command may still be running. False when the command itself exited, including with status 124, and
+    /// always false from an older gateway.
+    /// </summary>
+    public bool TimedOut { get; init; }
+}
 
 /// <summary>The buffered result of a command.</summary>
 /// <param name="ExitCode">The exit code of the command.</param>
@@ -67,6 +75,11 @@ public sealed record ExecResult(int ExitCode, ReadOnlyMemory<byte> Stdout, ReadO
 
     /// <summary>True when the command exited with code 0.</summary>
     public bool Succeeded => ExitCode == 0;
+
+    /// <summary>
+    /// True when the gateway ended the exec at <see cref="ExecOptions.Timeout"/> (v0.1.14); see <see cref="ExecExit.TimedOut"/>.
+    /// </summary>
+    public bool TimedOut { get; init; }
 }
 
 /// <summary>Command execution inside sandboxes.</summary>
@@ -95,7 +108,7 @@ internal sealed class ExecClient(ClientCore core, string workspace) : IExecClien
     {
         var stdout = new ArrayBufferWriter();
         var stderr = new ArrayBufferWriter();
-        int? exit = null;
+        ExecExit? exit = null;
         await foreach (var e in StreamAsync(sandbox, command, options, cancellationToken).ConfigureAwait(false))
         {
             switch (e)
@@ -107,12 +120,12 @@ internal sealed class ExecClient(ClientCore core, string workspace) : IExecClien
                     stderr.Write(o.Data.Span);
                     break;
                 case ExecExit x:
-                    exit = x.ExitCode;
+                    exit = x;
                     break;
             }
         }
 
-        return new ExecResult(exit!.Value, stdout.ToMemory(), stderr.ToMemory());
+        return new ExecResult(exit!.ExitCode, stdout.ToMemory(), stderr.ToMemory()) { TimedOut = exit.TimedOut };
     }
 
     public async IAsyncEnumerable<ExecEvent> StreamAsync(
@@ -148,7 +161,7 @@ internal sealed class ExecClient(ClientCore core, string workspace) : IExecClien
                     break;
                 case Wire.ExecSandboxEvent.PayloadOneofCase.Exit:
                     sawExit = true;
-                    yield return new ExecExit(ev.Exit.ExitCode);
+                    yield return new ExecExit(ev.Exit.ExitCode) { TimedOut = ev.Exit.TimedOut };
                     break;
             }
         }

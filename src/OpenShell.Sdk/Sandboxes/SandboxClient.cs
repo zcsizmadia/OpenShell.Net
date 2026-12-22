@@ -114,6 +114,7 @@ internal sealed class SandboxClient(ClientCore core, string workspace) : ISandbo
     public Pager<Sandbox> List(ListOptions? options = null)
     {
         options ??= new ListOptions();
+        ValidateParentFilter(options);
         return new Pager<Sandbox>(
             async (token, ct) =>
             {
@@ -123,8 +124,10 @@ internal sealed class SandboxClient(ClientCore core, string workspace) : ISandbo
                     PageSize = options.PageSize,
                     PageToken = token ?? "",
                     LabelSelector = options.LabelSelector ?? "",
+                    Parent = options.Parent ?? "",
                 };
                 var response = await core.UnaryAsync(o => core.Grpc.ListSandboxesAsync(request, o), ct).ConfigureAwait(false);
+                RequireParentSupport(request, response);
                 return new Page<Sandbox>(
                     response.Sandboxes.Select(s => SandboxMapping.ToDomain(s)).ToArray(),
                     response.NextPageToken is { Length: > 0 } next ? next : null);
@@ -297,6 +300,34 @@ internal sealed class SandboxClient(ClientCore core, string workspace) : ISandbo
         }
     }
 
+    internal static void ValidateParentFilter(ListOptions options)
+    {
+        if (options is { AllWorkspaces: true, Parent.Length: > 0 })
+        {
+            throw new ArgumentException("Parent needs a single workspace; it cannot be combined with AllWorkspaces", nameof(options));
+        }
+    }
+
+    /// <summary>
+    /// A gateway that supports child sandboxes names the parent whose children it listed; an older one ignores the
+    /// filter and names none.
+    /// </summary>
+    private static void RequireParentSupport(Wire.ListSandboxesRequest request, Wire.ListSandboxesResponse response)
+    {
+        if (request.Parent.Length > 0 && response.Parent is null)
+        {
+            throw new OpenShellException(
+                OpenShellErrorKind.Unimplemented,
+                "the gateway does not support child sandboxes: it ignored the parent (OpenShell v0.1.14 or later is needed)");
+        }
+    }
+
+    private async ValueTask CheckParentAsync(string parent, CancellationToken cancellationToken)
+    {
+        var request = new Wire.ListSandboxesRequest { WorkspaceScope = ClientCore.Scope(workspace), PageSize = 1, Parent = parent };
+        RequireParentSupport(request, await core.UnaryAsync(o => core.Grpc.ListSandboxesAsync(request, o), cancellationToken).ConfigureAwait(false));
+    }
+
     private async ValueTask<Sandbox> CreateCoreAsync(string? name, string? templateName, SandboxSpec? spec, CreateSandboxOptions? options, CancellationToken cancellationToken)
     {
         var request = new Wire.CreateSandboxRequest
@@ -306,6 +337,7 @@ internal sealed class SandboxClient(ClientCore core, string workspace) : ISandbo
             WorkloadTemplate = templateName ?? "",
             AwaitMainProcessAttachment = options?.AwaitMainProcessAttachment ?? false,
             RequestId = options?.RequestId ?? "",
+            Parent = options?.Parent ?? "",
         };
         if (spec is not null)
         {
@@ -318,12 +350,21 @@ internal sealed class SandboxClient(ClientCore core, string workspace) : ISandbo
 
         SandboxMapping.AddAll(request.Labels, options?.Labels);
         SandboxMapping.AddAll(request.Annotations, options?.Annotations);
+        if (options?.Retry is not null)
+        {
+            CreateRetry.Validate(options);
+        }
+
+        if (request.Parent.Length > 0)
+        {
+            await CheckParentAsync(request.Parent, cancellationToken).ConfigureAwait(false);
+        }
+
         if (options?.Retry is not { } retry)
         {
             return SandboxMapping.ToDomain(await core.UnaryAsync(o => core.Grpc.CreateSandboxAsync(request, o), cancellationToken).ConfigureAwait(false));
         }
 
-        CreateRetry.Validate(options);
         return await CreateRetry.RunAsync(
             request.Name,
             retry,

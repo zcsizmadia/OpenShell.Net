@@ -51,6 +51,7 @@ internal static class SandboxMapping
                     Failure = ToDomain(grant.Failure),
                 }
                 : null,
+            Parent = s.Parent is { } parent ? new SandboxParent(parent.Name, parent.Id) : null,
         };
     }
 

@@ -176,6 +176,11 @@ public sealed record SandboxSpec
     public Action<Openshell.V1.SandboxSpec>? RawSpec { get; init; }
 }
 
+/// <summary>The parent of a child sandbox (v0.1.14). Experimental upstream: child sandboxes may change or be removed.</summary>
+/// <param name="Name">The parent's name, for display.</param>
+/// <param name="Id">The parent's immutable id. Names can be reused after a delete, so compare ids.</param>
+public sealed record SandboxParent(string Name, string Id);
+
 /// <summary>A sandbox as reported by the gateway.</summary>
 public sealed record Sandbox
 {
@@ -245,6 +250,12 @@ public sealed record Sandbox
     /// <summary>The latest gateway-managed token grant that failed in this sandbox; null when there is none.</summary>
     public TokenGrantFailureObservation? LastTokenGrantFailure { get; init; }
 
+    /// <summary>
+    /// The parent this sandbox was created under (v0.1.14); null for a sandbox without one. It never changes, and stays
+    /// set when the parent no longer exists. Experimental upstream.
+    /// </summary>
+    public SandboxParent? Parent { get; init; }
+
     internal static IReadOnlyDictionary<string, string> EmptyMap { get; } =
         new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(new Dictionary<string, string>());
 }
@@ -270,6 +281,19 @@ public sealed record CreateSandboxOptions
     /// <see cref="RequestId"/>. See <see cref="CreateRetryOptions"/> for the policy.
     /// </summary>
     public CreateRetryOptions? Retry { get; init; }
+
+    /// <summary>
+    /// Name of a sandbox in the same workspace to create this one under, as its child (v0.1.14). The child uses its
+    /// parent's policy, so <see cref="SandboxSpec.Policy"/> must be null, and all of its parent's providers or the
+    /// subset named in <see cref="SandboxSpec.Providers"/>. A child cannot have children. Experimental upstream, and off
+    /// unless the gateway sets <c>experimental_enable_child_sandboxes</c> (<see cref="OpenShellErrorKind.Conflict"/>).
+    /// </summary>
+    /// <remarks>
+    /// A gateway before v0.1.14 ignores the parent and would create an independent sandbox without the parent's policy.
+    /// The create therefore first sends a one-item list of the parent's children, and fails with
+    /// <see cref="OpenShellErrorKind.Unimplemented"/> without creating anything when the gateway does not know parents.
+    /// </remarks>
+    public string? Parent { get; init; }
 }
 
 /// <summary>Options for deleting a resource.</summary>

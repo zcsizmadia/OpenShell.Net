@@ -27,7 +27,7 @@ internal sealed class FakeExecClient(FakeGateway gateway, string workspace) : IE
             _ = gateway.RequireRunning(workspace, sandbox);
             return gateway.ResolveExec(new FakeExecInvocation(workspace, sandbox, [.. command], options ?? new ExecOptions()));
         });
-        return ValueTask.FromResult(new ExecResult(script.ExitCode, script.Stdout, script.Stderr));
+        return ValueTask.FromResult(new ExecResult(script.ExitCode, script.Stdout, script.Stderr) { TimedOut = script.TimedOut });
     }
 
 #pragma warning disable CS1998 // The script is already in memory, so the iterator never awaits.
@@ -53,7 +53,7 @@ internal sealed class FakeExecClient(FakeGateway gateway, string workspace) : IE
             yield return new ExecOutput(true, script.Stderr);
         }
 
-        yield return new ExecExit(script.ExitCode);
+        yield return new ExecExit(script.ExitCode) { TimedOut = script.TimedOut };
     }
 #pragma warning restore CS1998
 

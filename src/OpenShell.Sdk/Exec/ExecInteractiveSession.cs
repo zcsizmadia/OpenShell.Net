@@ -146,7 +146,7 @@ public sealed class ExecInteractiveSession : IAsyncDisposable
                 case Wire.ExecSandboxEvent.PayloadOneofCase.Exit:
                     sawExit = true;
                     _exit.TrySetResult(ev.Exit.ExitCode);
-                    yield return new ExecExit(ev.Exit.ExitCode);
+                    yield return new ExecExit(ev.Exit.ExitCode) { TimedOut = ev.Exit.TimedOut };
                     break;
             }
         }

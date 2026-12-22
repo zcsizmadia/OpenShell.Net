@@ -31,12 +31,14 @@ internal sealed class FakeSandboxClient(FakeGateway gateway, string workspace) :
     public Pager<Sandbox> List(ListOptions? options = null)
     {
         options ??= new ListOptions();
+        SandboxClient.ValidateParentFilter(options);
         return FakePaging.Create(gateway, "Sandboxes.List", workspace, null, options.PageSize, options.PageToken, () => Matching(options).Select(gateway.Project).ToList());
     }
 
     public ValueTask<IReadOnlyList<string>> ListIdsAsync(ListOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new ListOptions();
+        SandboxClient.ValidateParentFilter(options);
         return ValueTask.FromResult(gateway.Run<IReadOnlyList<string>>("Sandboxes.ListIds", workspace, null, cancellationToken, () => [.. Matching(options).Select(e => e.Id)]));
     }
 
@@ -168,6 +170,11 @@ internal sealed class FakeSandboxClient(FakeGateway gateway, string workspace) :
             if (entry.Phase == SandboxPhase.Deleting)
             {
                 return new DeletionResult(DeletionOutcome.Accepted, entry.Id);
+            }
+
+            if (gateway.Options.ChildSandboxesEnabled && gateway.ChildrenOf(entry) is { Length: > 0 } children)
+            {
+                throw FakeGateway.Conflict($"sandbox '{name}' has {children.Length} child sandbox(es); delete them first");
             }
 
             var delay = gateway.Options.DeletionDelay;
@@ -351,8 +358,10 @@ internal sealed class FakeSandboxClient(FakeGateway gateway, string workspace) :
     private IEnumerable<SandboxEntry> Matching(ListOptions options)
     {
         var selector = LabelSelector.Compile(options.LabelSelector);
+        var parentId = string.IsNullOrEmpty(options.Parent) ? null : gateway.FindParent(workspace, options.Parent).Id;
         return gateway.Sandboxes.Values
             .Where(e => FakePaging.InScope(e.Workspace, workspace, options.AllWorkspaces) && selector(e.Labels))
+            .Where(e => parentId is null || e.Parent?.Id == parentId)
             .OrderBy(e => e.Workspace, StringComparer.Ordinal)
             .ThenBy(e => e.Name, StringComparer.Ordinal);
     }
@@ -392,6 +401,14 @@ internal sealed class FakeSandboxClient(FakeGateway gateway, string workspace) :
 
             FakeGateway.RejectReservedAnnotations(options?.Annotations, "annotation");
             var effective = ApplyTemplate(templateName, spec);
+            SandboxParent? parent = null;
+            if (!string.IsNullOrEmpty(options?.Parent))
+            {
+                var parentEntry = gateway.FindParent(workspace, options.Parent);
+                effective = InheritFromParent(parentEntry, effective);
+                parent = new SandboxParent(parentEntry.Name, parentEntry.Id);
+            }
+
             ConsumeRootfsTokens(effective.Template?.DriverConfigJson);
             foreach (var provider in effective.Providers ?? [])
             {
@@ -411,6 +428,7 @@ internal sealed class FakeSandboxClient(FakeGateway gateway, string workspace) :
                 CreatedAt = now,
                 Spec = effective,
                 CreatePolicy = effective.Policy?.Clone(),
+                Parent = parent,
             };
             Copy(options?.Labels, entry.Labels);
             Copy(options?.Annotations, entry.Annotations);
@@ -427,6 +445,36 @@ internal sealed class FakeSandboxClient(FakeGateway gateway, string workspace) :
             gateway.RememberRequest("sandbox", workspace, options?.RequestId, sandboxName);
             return gateway.Project(entry);
         }));
+
+    /// <summary>The gateway's rules for a parent (v0.1.14); the child gets its policy, and its providers or a subset.</summary>
+    private static SandboxSpec InheritFromParent(SandboxEntry parent, SandboxSpec spec)
+    {
+        if (parent.Phase == SandboxPhase.Deleting)
+        {
+            throw FakeGateway.Conflict($"parent sandbox '{parent.Name}' is being deleted");
+        }
+
+        if (parent.Parent is not null)
+        {
+            throw FakeGateway.Conflict("only one level of child sandboxes is supported");
+        }
+
+        if (spec.Policy is not null)
+        {
+            throw FakeGateway.Invalid("a child sandbox uses its parent's policy; omit the policy");
+        }
+
+        if (spec.Providers?.FirstOrDefault(p => !parent.Providers.Contains(p)) is { } missing)
+        {
+            throw FakeGateway.Conflict($"provider '{missing}' is not attached to parent '{parent.Name}'");
+        }
+
+        return spec with
+        {
+            Policy = parent.Policy.Clone(),
+            Providers = spec.Providers is { Count: > 0 } subset ? subset : [.. parent.Providers],
+        };
+    }
 
     private SandboxSpec ApplyTemplate(string? templateName, SandboxSpec? spec)
     {

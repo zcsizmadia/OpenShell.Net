@@ -147,6 +147,7 @@ internal sealed class FakePolicyClient(FakeGateway gateway, string workspace) : 
         return ValueTask.FromResult(gateway.Run("Policy.UndoChunk", workspace, sandbox, cancellationToken, () =>
         {
             var entry = gateway.FindSandbox(workspace, sandbox);
+            FakeGateway.RejectChildPolicyWrite(entry);
             var chunk = Find(entry, chunkId);
             if (chunk.Status != "approved")
             {
@@ -241,6 +242,7 @@ internal sealed class FakePolicyClient(FakeGateway gateway, string workspace) : 
     /// <summary>Approves chunks atomically: one new policy revision containing every approved rule.</summary>
     private PolicyChangeResult ApplyApproved(SandboxEntry entry, List<DraftChunkEntry> chunks)
     {
+        FakeGateway.RejectChildPolicyWrite(entry);
         var policy = entry.Policy.Clone();
         foreach (var chunk in chunks)
         {

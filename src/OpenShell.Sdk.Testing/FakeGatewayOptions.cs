@@ -83,6 +83,13 @@ public sealed record FakeGatewayOptions
     public bool SecretEndpointUpdatesEnabled { get; init; } = true;
 
     /// <summary>
+    /// Whether child sandboxes are on (<c>experimental_enable_child_sandboxes</c>, v0.1.14, off by default on a real
+    /// gateway). When <see langword="false"/>, creating or listing by parent fails with
+    /// <see cref="OpenShellErrorKind.Conflict"/>. The fake does not limit how many children a parent has.
+    /// </summary>
+    public bool ChildSandboxesEnabled { get; init; } = true;
+
+    /// <summary>
     /// How long a sandbox deletion takes. Zero deletes immediately and reports <see cref="DeletionOutcome.Completed"/>;
     /// a positive delay reports <see cref="DeletionOutcome.Accepted"/> and removes the sandbox after the delay.
     /// </summary>
@@ -130,6 +137,9 @@ public sealed record FakeExecScript(int ExitCode, ReadOnlyMemory<byte> Stdout = 
 
     /// <summary>A failing exit code with the given standard error.</summary>
     public static FakeExecScript Failure(int exitCode, string stderr = "") => new(exitCode, default, Encoding.UTF8.GetBytes(stderr));
+
+    /// <summary>The gateway ended the exec at its timeout; use it with exit code 124, as the gateway does (v0.1.14).</summary>
+    public bool TimedOut { get; init; }
 }
 
 /// <summary>A TCP or SSH relay request presented to the handler registered with <see cref="FakeGateway.OnForward"/>.</summary>

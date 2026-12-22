@@ -35,6 +35,23 @@ public class ExecClientTests
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Exit_tells_a_gateway_timeout_from_a_command_that_exited_with_124(bool timedOut)
+    {
+        // v0.1.14: ExecSandboxExit.timed_out.
+        var invoker = new FakeCallInvoker().Stream<Wire.ExecSandboxRequest, Wire.ExecSandboxEvent>(
+            "ExecSandbox", _ => [new Wire.ExecSandboxEvent { Exit = new Wire.ExecSandboxExit { ExitCode = 124, TimedOut = timedOut } }]);
+        using var client = ClientTests.NewClient(invoker);
+
+        var result = await client.Exec.RunAsync("sb", ["sleep", "60"], new ExecOptions { Timeout = TimeSpan.FromSeconds(1) });
+
+        await Assert.That(result.ExitCode).IsEqualTo(124);
+        await Assert.That(result.TimedOut).IsEqualTo(timedOut);
+        await Assert.That(result.Succeeded).IsFalse();
+    }
+
+    [Test]
     public async Task Run_buffer_grows_across_many_chunks()
     {
         var chunk = new string('x', 1000);
