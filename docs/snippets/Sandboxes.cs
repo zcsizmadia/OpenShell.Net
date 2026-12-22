@@ -78,6 +78,26 @@ internal static class Sandboxes
         Console.WriteLine(ids.Count);
     }
 
+    internal static async Task ChildrenAsync(IOpenShellClient client)
+    {
+        #region Children
+        // The child uses agent-1's policy and, as none are named, all of its providers.
+        var child = await client.Sandboxes.CreateAsync(
+            "reviewer",
+            new SandboxSpec { Image = "registry.example.com/team/python-agent:1.0" },
+            new CreateSandboxOptions { Parent = "agent-1" });
+        Console.WriteLine($"{child.Name} is a child of {child.Parent?.Name}");
+
+        // The gateway refuses to delete a parent that still has children.
+        var children = await client.Sandboxes.List(new ListOptions { Parent = "agent-1" }).ToListAsync();
+        foreach (var c in children)
+        {
+            var deletion = await client.Sandboxes.DeleteAsync(c.Name);
+            await client.Sandboxes.WaitDeletedAsync(c.Name, new WaitOptions { ExpectedSandboxId = deletion.ResourceId });
+        }
+        #endregion
+    }
+
     internal static async Task StopStartAsync(IOpenShellClient client)
     {
         #region StopStart

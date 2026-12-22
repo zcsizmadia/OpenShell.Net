@@ -17,6 +17,8 @@ SPDX-License-Identifier: Apache-2.0
 
 Exec, including `RunAsync`, is a streaming call, so `OpenShellClientOptions.DefaultTimeout` does not bound it. Bound a command with `ExecOptions.Timeout` (enforced by the gateway) or a `CancellationToken`; the same holds for watches. See [Retries and timeouts](retries.md#timeouts).
 
+When the gateway ends a command at `ExecOptions.Timeout`, the exit code is 124. From OpenShell v0.1.14 `TimedOut` on <xref:OpenShell.ExecResult> and <xref:OpenShell.ExecExit> tells this from a command that itself exited with 124; with an older gateway it is always false. The command may still be running after a timeout.
+
 ### Python
 
 <xref:OpenShell.ExecPythonExtensions.ExecPythonAsync*> runs a Python source string with `python -c` (other SDKs send a pickled callable; .NET code cannot be pickled). `ExecPythonStreamAsync` streams instead.
