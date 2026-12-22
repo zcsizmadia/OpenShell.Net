@@ -292,7 +292,7 @@ internal static class InteractiveServer
                 await responses.WriteAsync(new Wire.ExecSandboxEvent { Stderr = new Wire.ExecSandboxStderr { Data = Google.Protobuf.ByteString.CopyFrom(script.Stderr.Span) } }, cancellationToken).ConfigureAwait(false);
             }
 
-            await responses.WriteAsync(new Wire.ExecSandboxEvent { Exit = new Wire.ExecSandboxExit { ExitCode = script.ExitCode } }, cancellationToken).ConfigureAwait(false);
+            await responses.WriteAsync(new Wire.ExecSandboxEvent { Exit = new Wire.ExecSandboxExit { ExitCode = script.ExitCode, TimedOut = script.TimedOut } }, cancellationToken).ConfigureAwait(false);
             responses.TryComplete();
 
             await foreach (var frame in requests.ReadAllAsync(cancellationToken).ConfigureAwait(false))

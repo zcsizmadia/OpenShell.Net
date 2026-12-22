@@ -64,6 +64,21 @@ Cancelling a wait through its `CancellationToken` throws `OperationCanceledExcep
 
 `List` returns a lazy <xref:OpenShell.Pager`1>; see [Workspaces and pagination](workspaces-and-pagination.md).
 
+## Child sandboxes
+
+From OpenShell v0.1.14 a sandbox can be created under another one in the same workspace, its parent, for example to run a sub-agent. Upstream marks this experimental, so it may change or be removed. It is off unless the gateway sets `[openshell.gateway] experimental_enable_child_sandboxes = true`; otherwise creating or listing by parent fails with `Conflict`.
+
+[!code-csharp[](../snippets/Sandboxes.cs#Children)]
+
+- A child always uses its parent's policy and follows its changes. Leave `SandboxSpec.Policy` null; policy changes on a child fail with `Conflict`.
+- A child gets all of its parent's providers, or the subset named in `SandboxSpec.Providers`. Detaching a provider from the parent detaches it from the children.
+- Children are one level deep, and the gateway limits how many one parent has.
+- A parent with children cannot be deleted (`Conflict`); a child counts until its delete finishes.
+
+`Sandbox.Parent` (<xref:OpenShell.SandboxParent>) names the parent. Compare its `Id`, because a name can be reused after a delete.
+
+A gateway before v0.1.14 ignores the parent, and would create an independent sandbox without the parent's policy. A create with `Parent` therefore first lists one child of the parent, and fails with `Unimplemented`, creating nothing, when the gateway does not know parents. A list by parent fails the same way instead of returning unrelated sandboxes.
+
 ## Stop and start
 
 [!code-csharp[](../snippets/Sandboxes.cs#StopStart)]

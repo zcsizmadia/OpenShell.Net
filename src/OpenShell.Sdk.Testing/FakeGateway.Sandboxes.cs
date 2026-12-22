@@ -107,6 +107,28 @@ public sealed partial class FakeGateway
     internal SandboxEntry FindSandbox(string workspace, string name) =>
         Sandboxes.TryGetValue(new Key(workspace, name), out var entry) ? entry : throw NotFound("sandbox", name);
 
+    /// <summary>The children of a sandbox, matched by the parent's id because names can be reused.</summary>
+    internal SandboxEntry[] ChildrenOf(SandboxEntry parent) => [.. Sandboxes.Values.Where(e => e.Parent?.Id == parent.Id)];
+
+    internal SandboxEntry FindParent(string workspace, string name)
+    {
+        if (!Options.ChildSandboxesEnabled)
+        {
+            throw Conflict("child sandboxes are disabled on this gateway");
+        }
+
+        return Sandboxes.TryGetValue(new Key(workspace, name), out var entry) ? entry : throw NotFound("parent sandbox", name);
+    }
+
+    /// <summary>A child always uses its parent's policy, so callers cannot change it.</summary>
+    internal static void RejectChildPolicyWrite(SandboxEntry entry)
+    {
+        if (entry.Parent is not null)
+        {
+            throw Conflict("child sandboxes use their parent's policy; change the parent's policy instead");
+        }
+    }
+
     internal static bool IsTerminal(SandboxPhase phase) => phase is SandboxPhase.Error or SandboxPhase.Completed;
 
     internal Sandbox Project(SandboxEntry e)
@@ -159,6 +181,7 @@ public sealed partial class FakeGateway
             Image = e.Spec.Template?.Image ?? e.Spec.Image,
             EndpointStatuses = e.EndpointStatuses,
             LastTokenGrantFailure = e.LastTokenGrantFailure,
+            Parent = e.Parent,
         };
     }
 

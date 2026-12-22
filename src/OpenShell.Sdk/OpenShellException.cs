@@ -108,6 +108,18 @@ public class OpenShellException : Exception
     public bool IsMutationLockTimeout =>
         Kind is OpenShellErrorKind.Unavailable && string.Equals(ErrorInfo?.Reason, MutationLockTimeoutReason, StringComparison.Ordinal);
 
+    /// <summary>The <see cref="ErrorInfo"/> reason of a call that the gateway's gRPC rate limit refused.</summary>
+    public const string RateLimitedReason = "RATE_LIMITED";
+
+    /// <summary>
+    /// True when the gateway's gRPC rate limit, which all its callers share, refused the call: <c>RESOURCE_EXHAUSTED</c>
+    /// with the <see cref="RateLimitedReason"/> reason (v0.1.14). Try again later with backoff. Other
+    /// <c>RESOURCE_EXHAUSTED</c> errors, such as a limit on how many resources may exist, never match. The
+    /// <see cref="Kind"/> is <see cref="OpenShellErrorKind.Unknown"/>.
+    /// </summary>
+    public bool IsRateLimited =>
+        GrpcStatusCode is StatusCode.ResourceExhausted && string.Equals(ErrorInfo?.Reason, RateLimitedReason, StringComparison.Ordinal);
+
     /// <summary>A copy with <paramref name="suffix"/> appended to the message, keeping the kind, details, and cause.</summary>
     internal OpenShellException WithMessageSuffix(string suffix) =>
         new(Kind, Message + suffix, InnerException, new ErrorDetails(ErrorInfo, FieldViolations, RetryDelay));

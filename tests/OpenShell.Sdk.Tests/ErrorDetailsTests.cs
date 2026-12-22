@@ -39,6 +39,20 @@ public class ErrorDetailsTests
     }
 
     [Test]
+    public async Task Rate_limited_needs_the_status_and_the_reason()
+    {
+        // v0.1.14: the gateway's gRPC rate limit tags its refusals.
+        var limited = OpenShellException.FromRpc(WithDetails(StatusCode.ResourceExhausted, "gRPC rate limit exceeded", Info("RATE_LIMITED")));
+        var capacity = OpenShellException.FromRpc(new RpcException(new Status(StatusCode.ResourceExhausted, "no capacity")));
+        var otherStatus = OpenShellException.FromRpc(WithDetails(StatusCode.Unavailable, "busy", Info("RATE_LIMITED")));
+
+        await Assert.That(limited.IsRateLimited).IsTrue();
+        await Assert.That(limited.Kind).IsEqualTo(OpenShellErrorKind.Unknown);
+        await Assert.That(capacity.IsRateLimited).IsFalse();
+        await Assert.That(otherStatus.IsRateLimited).IsFalse();
+    }
+
+    [Test]
     public async Task Field_violations_from_several_bad_requests_are_collected()
     {
         var first = new GoogleRpc.BadRequest { FieldViolations = { new GoogleRpc.BadRequest.Types.FieldViolation { Field = "name", Description = "too long" } } };

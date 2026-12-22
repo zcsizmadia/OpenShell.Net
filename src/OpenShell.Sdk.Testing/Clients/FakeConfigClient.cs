@@ -61,6 +61,16 @@ public sealed partial class FakeGateway
         }
 
         entry.Revisions.Add(revision);
+        if (Options.ChildSandboxesEnabled)
+        {
+            // Children follow every revision of their parent's policy (v0.1.14). They have no children themselves.
+            foreach (var child in ChildrenOf(entry))
+            {
+                AddRevision(child, policy, null);
+                Touch(child);
+            }
+        }
+
         return revision;
     }
 }
@@ -239,6 +249,11 @@ internal sealed class FakeConfigClient(FakeGateway gateway, string workspace) : 
         if (update.ExpectedResourceVersion != 0 && update.ExpectedResourceVersion != entry.ResourceVersion)
         {
             throw FakeGateway.Conflict($"sandbox '{entry.Name}' resource version {entry.ResourceVersion} does not match expected {update.ExpectedResourceVersion}");
+        }
+
+        if (update.Policy is not null || update.MergeOperations is not null)
+        {
+            FakeGateway.RejectChildPolicyWrite(entry);
         }
 
         if (update.Policy is { } policy)

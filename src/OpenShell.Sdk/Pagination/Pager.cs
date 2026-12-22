@@ -80,4 +80,11 @@ public sealed record ListOptions
 
     /// <summary>List across every workspace the caller can see (sandboxes, templates, providers and services only).</summary>
     public bool AllWorkspaces { get; init; }
+
+    /// <summary>
+    /// Name of a parent sandbox; lists only its children (sandboxes only, v0.1.14, experimental upstream; other lists
+    /// ignore it). Cannot be combined with <see cref="AllWorkspaces"/>. A gateway before v0.1.14 ignores the filter, so
+    /// the list then fails with <see cref="OpenShellErrorKind.Unimplemented"/> instead of returning every sandbox.
+    /// </summary>
+    public string? Parent { get; init; }
 }

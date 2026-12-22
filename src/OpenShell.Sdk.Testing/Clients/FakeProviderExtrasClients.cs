@@ -397,6 +397,12 @@ internal sealed class FakeSandboxProviderClient(FakeGateway gateway, string work
                 return new AttachProviderResult(gateway.Project(entry), false, null);
             }
 
+            if (entry.Parent is { } parent
+                && !gateway.Sandboxes.Values.Any(e => e.Id == parent.Id && e.Providers.Contains(provider)))
+            {
+                throw FakeGateway.Conflict($"provider '{provider}' is not attached to parent '{parent.Name}'");
+            }
+
             entry.Providers.Add(provider);
             gateway.ChangeProviderSet(entry);
             var receipt = gateway.NewReceipt(entry, provider, stored, ProviderMutationKind.Attach, gateway.NextId("mutation"));
@@ -418,6 +424,15 @@ internal sealed class FakeSandboxProviderClient(FakeGateway gateway, string work
             }
 
             gateway.ChangeProviderSet(entry);
+            if (gateway.Options.ChildSandboxesEnabled)
+            {
+                // Detaching from a parent detaches from its children in the same step (v0.1.14).
+                foreach (var child in gateway.ChildrenOf(entry).Where(c => c.Providers.Remove(provider)))
+                {
+                    gateway.ChangeProviderSet(child);
+                }
+            }
+
             var receipt = gateway.NewReceipt(entry, provider, null, ProviderMutationKind.Detach, gateway.NextId("mutation"));
             return new DetachProviderResult(gateway.Project(entry), true, receipt.Receipt);
         }));

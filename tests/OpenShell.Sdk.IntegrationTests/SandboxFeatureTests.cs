@@ -41,6 +41,49 @@ public class SandboxFeatureTests
 
     [Test]
     [Timeout(600_000)]
+    public async Task Exec_reports_a_gateway_timeout(CancellationToken cancellationToken)
+    {
+        using var client = GatewayFixture.Connect();
+        await using var sandbox = await TestSandbox.CreateAsync(client, "dn-timeout", cancellationToken);
+
+        var timedOut = await client.Exec.RunAsync(
+            sandbox.Name, ["/bin/sh", "-c", "sleep 60"], new ExecOptions { Timeout = TimeSpan.FromSeconds(2) }, cancellationToken);
+        var exited = await client.Exec.RunAsync(sandbox.Name, ["/bin/sh", "-c", "exit 124"], cancellationToken: cancellationToken);
+
+        await Assert.That(timedOut.ExitCode).IsEqualTo(124);
+        await Assert.That(timedOut.TimedOut).IsTrue();
+        await Assert.That(exited.ExitCode).IsEqualTo(124);
+        await Assert.That(exited.TimedOut).IsFalse();
+    }
+
+    [Test]
+    [Timeout(600_000)]
+    public async Task Child_sandboxes_are_created_listed_and_deleted_before_their_parent(CancellationToken cancellationToken)
+    {
+        // Experimental in v0.1.14; scripts/integration-gateway.sh sets experimental_enable_child_sandboxes.
+        using var client = GatewayFixture.Connect();
+        await using var parent = await TestSandbox.CreateAsync(client, "dn-parent", cancellationToken);
+        var spec = new SandboxSpec { Image = GatewayFixture.Image };
+
+        await using (var child = await TestSandbox.CreateAsync(client, "dn-child", spec, cancellationToken, parent.Name))
+        {
+            var expected = new SandboxParent(parent.Name, parent.Sandbox.Id);
+            await Assert.That(child.Sandbox.Parent).IsEqualTo(expected);
+            await Assert.That((await client.Sandboxes.GetAsync(child.Name, cancellationToken)).Parent).IsEqualTo(expected);
+            await Assert.That(await client.Sandboxes.ListIdsAsync(new ListOptions { Parent = parent.Name }, cancellationToken))
+                .IsEquivalentTo(new[] { child.Sandbox.Id });
+            await Assert.That((await child.ShAsync("echo child", cancellationToken)).Trim()).IsEqualTo("child");
+
+            var refused = await Assert.That(async () => await client.Sandboxes.DeleteAsync(parent.Name, cancellationToken: cancellationToken))
+                .Throws<OpenShellException>();
+            await Assert.That(refused!.IsConflict).IsTrue();
+        }
+
+        await Assert.That(await client.Sandboxes.ListIdsAsync(new ListOptions { Parent = parent.Name }, cancellationToken)).IsEmpty();
+    }
+
+    [Test]
+    [Timeout(600_000)]
     public async Task Interactive_exec_reads_stdin_until_eof(CancellationToken cancellationToken)
     {
         using var client = GatewayFixture.Connect();

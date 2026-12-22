@@ -42,6 +42,8 @@ await Run("Sandboxes", async () =>
     await fake.Sandboxes.DeleteAsync("agent-2");
     await Sandboxes.WaitAsync(fake);
     await Sandboxes.GetAndListAsync(fake);
+    await Sandboxes.ChildrenAsync(fake);
+    Check((await fake.Sandboxes.List().ToListAsync()).All(s => s.Parent is null), "the children were not deleted");
     await Sandboxes.StopStartAsync(fake);
     await Sandboxes.SuspendResumeAsync(fake);
     await Sandboxes.StopStartAsync(fake);
