@@ -181,6 +181,9 @@ public class SandboxFeatureTests
         var logs = await client.Watch.GetLogsAsync(sandbox.Name, new LogOptions { Lines = 50 }, cancellationToken);
         await Assert.That(logs.Lines.Count).IsGreaterThan(0);
         await Assert.That(logs.Lines.All(l => l.SandboxId == sandbox.Sandbox.Id)).IsTrue();
+
+        // v0.1.15: the supervisor marks what it records; nothing was recovered from an earlier supervisor here.
+        await Assert.That(logs.Lines.All(l => l.Provenance == LogProvenance.Live)).IsTrue();
     }
 
     [Test]

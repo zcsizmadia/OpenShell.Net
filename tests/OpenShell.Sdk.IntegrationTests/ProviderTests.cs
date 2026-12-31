@@ -139,6 +139,20 @@ public class ProviderTests
             await Assert.That(invalid.Valid).IsFalse();
             await Assert.That(invalid.Diagnostics.Any(d => d.Severity == "error")).IsTrue();
 
+            // v0.1.15: a JWT Bearer refresh needs an audience, which no other strategy accepts.
+            var refresh = new ProfileCredentialRefresh
+            {
+                Strategy = RefreshStrategy.OAuth2JwtBearer,
+                TokenUrl = "https://auth.example.org/token",
+                Audience = "urn:example:service",
+                ScopePlacement = JwtBearerScopePlacement.Jwt,
+            };
+            async Task<bool> LintRefreshAsync(ProfileCredentialRefresh r) => (await profiles.LintAsync(
+                [item with { Profile = item.Profile with { Credentials = [item.Profile.Credentials[0] with { Refresh = r }] } }], cancellationToken)).Valid;
+            await Assert.That(await LintRefreshAsync(refresh)).IsTrue();
+            await Assert.That(await LintRefreshAsync(refresh with { Audience = "" })).IsFalse();
+            await Assert.That(await LintRefreshAsync(refresh with { Strategy = RefreshStrategy.OAuth2ClientCredentials })).IsFalse();
+
             var imported = await profiles.ImportAsync([item], cancellationToken: cancellationToken);
             await Assert.That(imported.Imported).IsTrue();
             var stored = imported.Profiles.Single();
