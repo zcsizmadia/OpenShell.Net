@@ -6,8 +6,6 @@ using Microsoft.Extensions.Time.Testing;
 using OpenShell.Tests.Support;
 using Wire = Openshell.V1;
 
-#pragma warning disable CS0612 // PushSandboxLogs is deprecated (v0.1.15), but it is the only client-streaming RPC to test with.
-
 namespace OpenShell.Tests;
 
 public class RetryPolicyTests
@@ -322,14 +320,14 @@ public class RetryPolicyTests
     {
         var invoker = new FakeCallInvoker()
             .Stream<Wire.ExecSandboxRequest, Wire.ExecSandboxEvent>("ExecSandbox", _ => [new Wire.ExecSandboxEvent { Exit = new Wire.ExecSandboxExit() }])
-            .ClientStream<Wire.PushSandboxLogsRequest, Wire.PushSandboxLogsResponse>("PushSandboxLogs", _ => new Wire.PushSandboxLogsResponse())
+            .WithUpload()
             .Duplex<Wire.TcpForwardFrame, Wire.TcpForwardFrame>("ForwardTcp", _ => Task.CompletedTask);
         using var client = NewClient(invoker, new FakeTimeProvider(), Fast);
 
         using var stream = client.Raw.ExecSandbox(new Wire.ExecSandboxRequest());
         await Assert.That(await stream.ResponseStream.MoveNext(CancellationToken.None)).IsTrue();
 
-        using var clientStream = client.Raw.PushSandboxLogs();
+        using var clientStream = new RetryCallInvoker(invoker, Fast, new FakeTimeProvider()).StartUpload();
         await clientStream.RequestStream.CompleteAsync();
         await clientStream.ResponseAsync;
 
