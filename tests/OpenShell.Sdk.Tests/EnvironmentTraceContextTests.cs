@@ -8,8 +8,6 @@ using OpenShell.Gateway;
 using OpenShell.Tests.Support;
 using Wire = Openshell.V1;
 
-#pragma warning disable CS0612 // PushSandboxLogs is deprecated (v0.1.15), but it is the only client-streaming RPC to test with.
-
 namespace OpenShell.Tests;
 
 public class EnvironmentTraceContextTests
@@ -134,7 +132,7 @@ public class EnvironmentTracePropagationTests
     private static FakeCallInvoker NewInvoker() => new FakeCallInvoker()
         .Unary<Wire.HealthRequest, Wire.HealthResponse>("Health", _ => new Wire.HealthResponse { Version = "1" })
         .Stream<Wire.ExecSandboxRequest, Wire.ExecSandboxEvent>("ExecSandbox", _ => [new Wire.ExecSandboxEvent()])
-        .ClientStream<Wire.PushSandboxLogsRequest, Wire.PushSandboxLogsResponse>("PushSandboxLogs", _ => new Wire.PushSandboxLogsResponse())
+        .WithUpload()
         .Duplex<Wire.TcpForwardFrame, Wire.TcpForwardFrame>("ForwardTcp", _ => Task.CompletedTask);
 
     private static string? Header(CallOptions options, string key) => options.Headers?.GetValue(key);
@@ -145,7 +143,7 @@ public class EnvironmentTracePropagationTests
         await client.HealthAsync(new Wire.HealthRequest(), new Metadata { { "x-keep", "1" } });
         using var stream = client.ExecSandbox(new Wire.ExecSandboxRequest());
         await stream.ResponseStream.MoveNext(CancellationToken.None);
-        using var upload = client.PushSandboxLogs();
+        using var upload = invoker.StartUpload();
         using var duplex = client.ForwardTcp();
     }
 

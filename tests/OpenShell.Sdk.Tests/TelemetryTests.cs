@@ -8,8 +8,6 @@ using Grpc.Core;
 using OpenShell.Tests.Support;
 using Wire = Openshell.V1;
 
-#pragma warning disable CS0612 // PushSandboxLogs is deprecated (v0.1.15), but it is the only client-streaming RPC to test with.
-
 namespace OpenShell.Tests;
 
 /// <summary>Captures the SDK's spans and duration measurements for the calls made while it is alive.</summary>
@@ -175,11 +173,11 @@ public class TelemetryTests
     {
         using var capture = new TelemetryCapture();
         var invoker = new FakeCallInvoker()
-            .ClientStream<Wire.PushSandboxLogsRequest, Wire.PushSandboxLogsResponse>("PushSandboxLogs", _ => new Wire.PushSandboxLogsResponse())
+            .WithUpload()
             .Duplex<Wire.TcpForwardFrame, Wire.TcpForwardFrame>("ForwardTcp", _ => Task.CompletedTask);
         using var client = NewClient(invoker);
 
-        using (var upload = client.Raw.PushSandboxLogs())
+        using (var upload = new InstrumentedCallInvoker(invoker).StartUpload())
         {
             await upload.RequestStream.CompleteAsync();
             await upload.ResponseAsync;
@@ -191,7 +189,7 @@ public class TelemetryTests
             await Assert.That(await duplex.ResponseStream.MoveNext(CancellationToken.None)).IsFalse();
         }
 
-        await Assert.That(capture.Spans.Select(s => Tag(s, "rpc.method")!).Order()).IsEquivalentTo(new[] { "ForwardTcp", "PushSandboxLogs" });
+        await Assert.That(capture.Spans.Select(s => Tag(s, "rpc.method")!).Order()).IsEquivalentTo(new[] { "ForwardTcp", ClientStreamingMethod.Name });
         await Assert.That(capture.Spans.All(s => Tag(s, "rpc.grpc.status_code") == "0")).IsTrue();
     }
 
@@ -264,12 +262,10 @@ public class TelemetryTests
         using var capture = new TelemetryCapture();
         var stub = new PendingStub();
         var invoker = new InstrumentedCallInvoker(stub);
-        var upload = new Method<Wire.PushSandboxLogsRequest, Wire.PushSandboxLogsResponse>(
-            MethodType.ClientStreaming, "svc", "Upload", Marshallers.Create(_ => [], _ => new Wire.PushSandboxLogsRequest()), Marshallers.Create(_ => [], _ => new Wire.PushSandboxLogsResponse()));
         var relay = new Method<Wire.TcpForwardFrame, Wire.TcpForwardFrame>(
             MethodType.DuplexStreaming, "svc", "Relay", Marshallers.Create(_ => [], _ => new Wire.TcpForwardFrame()), Marshallers.Create(_ => [], _ => new Wire.TcpForwardFrame()));
 
-        invoker.AsyncClientStreamingCall(upload, null, new CallOptions()).Dispose();
+        invoker.StartUpload().Dispose();
         invoker.AsyncDuplexStreamingCall(relay, null, new CallOptions()).Dispose();
 
         await Assert.That(stub.Disposed).IsEquivalentTo(new[] { "Upload", "Relay" });
@@ -328,7 +324,7 @@ public class TelemetryTests
         var invoker = new FakeCallInvoker()
             .Unary<Wire.HealthRequest, Wire.HealthResponse>("Health", _ => new Wire.HealthResponse { Version = "ok" })
             .Stream<Wire.ExecSandboxRequest, Wire.ExecSandboxEvent>("ExecSandbox", _ => [new Wire.ExecSandboxEvent()])
-            .ClientStream<Wire.PushSandboxLogsRequest, Wire.PushSandboxLogsResponse>("PushSandboxLogs", _ => new Wire.PushSandboxLogsResponse())
+            .WithUpload()
             .Duplex<Wire.TcpForwardFrame, Wire.TcpForwardFrame>("ForwardTcp", _ => Task.CompletedTask);
         var instrumented = new InstrumentedCallInvoker(invoker);
         var health = new Wire.OpenShell.OpenShellClient(instrumented);
@@ -336,7 +332,7 @@ public class TelemetryTests
 
         var response = await health.HealthAsync(new Wire.HealthRequest());
         using var stream = health.ExecSandbox(new Wire.ExecSandboxRequest());
-        using var upload = health.PushSandboxLogs();
+        using var upload = instrumented.StartUpload();
         using var duplex = health.ForwardTcp();
 
         await Assert.That(response.Version).IsEqualTo("ok");
