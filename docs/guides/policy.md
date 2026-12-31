@@ -9,6 +9,8 @@ A sandbox policy sets what the workload may do: filesystem and process rules fix
 
 The policy types are the generated wire types from `openshell.sandbox.v1` (`Openshell.Sandbox.V1.SandboxPolicy`, `NetworkPolicyRule`, ...), as in the TypeScript SDK; there is no policy builder. New gateway fields therefore reach you with the protos; for example, from OpenShell v0.1.13 a `NetworkEndpoint` can set `ForwardRequestId` to send `X-OpenShell-Request-ID` upstream, and `ForwardTraceContext` to forward the supervisor's W3C trace context.
 
+From OpenShell v0.1.15 a sandbox sends provider credentials upstream only over TLS. `NetworkEndpoint.AllowPlaintextCredentials` allows plaintext HTTP for one endpoint; anyone on the network path can then read the credential, so prefer moving the upstream to TLS.
+
 ## Review draft chunks
 
 `client.Policy` (<xref:OpenShell.IPolicyClient>) reads the draft and approves, rejects, edits, or undoes its chunks. Each <xref:OpenShell.DraftChunk> carries the proposed rule, the rationale, security notes, a confidence, and a `ReviewToken` that pins the inputs you reviewed: approving fails with `Conflict` when they changed since.

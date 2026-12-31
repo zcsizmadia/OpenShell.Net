@@ -67,6 +67,10 @@ A cursor the gateway has already trimmed is terminal and throws; start a new wat
 
 [!code-csharp[](../snippets/ExecAndStreaming.cs#Logs)]
 
+From OpenShell v0.1.15 the sandbox's supervisor keeps the log and event history, and the gateway reads it from there. Reading or following only logs and events therefore fails with `Unavailable` while the sandbox has no live supervisor; a watch keeps reconnecting, so set `MaxReconnectAttempts` or a cancellation token.
+
+`Provenance` on <xref:OpenShell.LogLine> and <xref:OpenShell.PlatformEvent> is `RecoveredUnverified` for a record that a replacement supervisor recovered from a copy in the sandbox. The sandbox can withhold that copy or replay an older one, so do not treat such records as fresh or complete.
+
 ## Owner routing
 
 On a multi-replica gateway, exec, interactive exec, port forwarding, and SSH streams go straight to the replica that holds the sandbox's supervisor session. See [Multi-replica gateways](multi-replica.md).

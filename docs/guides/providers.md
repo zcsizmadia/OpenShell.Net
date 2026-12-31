@@ -67,6 +67,14 @@ For credentials the gateway refreshes itself (for example OAuth2 tokens), `Refre
 
 Refresh strategies include the OAuth2 grants, Google service account JWTs, AWS STS, and, from OpenShell v0.1.10, GitHub App installation tokens (`RefreshStrategy.GitHubAppInstallation`): the gateway signs an app JWT and mints a scoped installation token, so the workload never sees the app's private key.
 
+### JWT Bearer grants
+
+From OpenShell v0.1.15, `RefreshStrategy.OAuth2JwtBearer` exchanges a signed JWT for an access token (RFC 7523). The provider's profile must declare the strategy, with the token URL and the `Audience` to sign; `ScopePlacement` puts the scopes in the request form (the default) or in the JWT. The provider needs no initial token, because the gateway mints the first one.
+
+[!code-csharp[](../snippets/Providers.cs#JwtBearer)]
+
+The material is `issuer`, `subject`, an RSA PEM `private_key`, and optionally `key_id`. A profile that does not declare the strategy fails with `Conflict`, and missing material with `InvalidArgument`. An older gateway rejects the strategy.
+
 ## Workspace secrets
 
 A workspace secret (`client.Secrets`, <xref:OpenShell.ISecretClient>, new in OpenShell v0.1.10) stores a value once, such as an OAuth client secret, for many providers' refresh configuration to reference. OpenShell never injects secrets into sandboxes, and get and list never return their values. The gateway serves them only when it sets `enable_workspace_secrets = true` under `[openshell.gateway]`; otherwise the calls fail with `Conflict`.
