@@ -8,6 +8,8 @@ using Grpc.Core;
 using OpenShell.Tests.Support;
 using Wire = Openshell.V1;
 
+#pragma warning disable CS0612 // PushSandboxLogs is deprecated (v0.1.15), but it is the only client-streaming RPC to test with.
+
 namespace OpenShell.Tests;
 
 /// <summary>Captures the SDK's spans and duration measurements for the calls made while it is alive.</summary>
