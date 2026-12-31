@@ -6,6 +6,8 @@ using Microsoft.Extensions.Time.Testing;
 using OpenShell.Tests.Support;
 using Wire = Openshell.V1;
 
+#pragma warning disable CS0612 // PushSandboxLogs is deprecated (v0.1.15), but it is the only client-streaming RPC to test with.
+
 namespace OpenShell.Tests;
 
 public class RetryPolicyTests

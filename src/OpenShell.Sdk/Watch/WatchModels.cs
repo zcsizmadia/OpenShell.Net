@@ -3,6 +3,20 @@
 
 namespace OpenShell;
 
+/// <summary>How the sandbox supervisor came to hold a log line or platform event (v0.1.15).</summary>
+public enum LogProvenance
+{
+    /// <summary>Not reported, for example by a gateway or supervisor before v0.1.15.</summary>
+    Unspecified = 0,
+    /// <summary>Recorded as it happened.</summary>
+    Live = 1,
+    /// <summary>
+    /// Recovered by a replacement supervisor from a copy kept in the sandbox. The sandbox can withhold the copy or
+    /// replay an older one, so do not rely on the record being fresh or the history being complete.
+    /// </summary>
+    RecoveredUnverified = 2,
+}
+
 /// <summary>A log line from the gateway or the sandbox supervisor.</summary>
 /// <param name="SandboxId">The sandbox id.</param>
 /// <param name="Time">When the line was produced.</param>
@@ -18,7 +32,11 @@ public sealed record LogLine(
     string Target,
     string Message,
     string Source,
-    IReadOnlyDictionary<string, string> Fields);
+    IReadOnlyDictionary<string, string> Fields)
+{
+    /// <summary>Whether the supervisor recorded this live or recovered it (v0.1.15).</summary>
+    public LogProvenance Provenance { get; init; }
+}
 
 /// <summary>A platform event such as a Kubernetes or container runtime event.</summary>
 /// <param name="Time">When the event occurred.</param>
@@ -33,7 +51,11 @@ public sealed record PlatformEvent(
     string Type,
     string Reason,
     string Message,
-    IReadOnlyDictionary<string, string> Metadata);
+    IReadOnlyDictionary<string, string> Metadata)
+{
+    /// <summary>Whether the supervisor recorded this live or recovered it (v0.1.15).</summary>
+    public LogProvenance Provenance { get; init; }
+}
 
 /// <summary>Notification that a sandbox draft policy changed.</summary>
 /// <param name="DraftVersion">Current draft version.</param>
@@ -185,5 +207,5 @@ public sealed record LogOptions
 
 /// <summary>A one-shot log fetch.</summary>
 /// <param name="Lines">Log lines in chronological order.</param>
-/// <param name="BufferTotal">Total lines in the gateway buffer for the sandbox.</param>
+/// <param name="BufferTotal">Number of retained log lines considered for this result.</param>
 public sealed record LogResult(IReadOnlyList<LogLine> Lines, uint BufferTotal);

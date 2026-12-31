@@ -17,7 +17,7 @@ Sources: G Go, R Rust, T TypeScript, P Python.
 
 | Measure | Result |
 |---|---|
-| User-facing RPCs in the `OpenShell` service | ✅ 75 of 75 called by the curated client (v0.1.10 adds the six workspace secret RPCs and `InlineProviderRefreshSecrets`; v0.1.11 adds none; v0.1.12 adds `SetSecretRefreshUse`; v0.1.13 and v0.1.14 add none) |
+| User-facing RPCs in the `OpenShell` service | ✅ 75 of 75 called by the curated client (v0.1.10 adds the six workspace secret RPCs and `InlineProviderRefreshSecrets`; v0.1.11 adds none; v0.1.12 adds `SetSecretRefreshUse`; v0.1.13, v0.1.14, and v0.1.15 add none) |
 | `SandboxUpdates` service (`UpdateSandbox`, new in v0.1.7; needs compute-driver support, and gateway activation before v0.1.13) | ✅ curated as `ISandboxClient.UpdateAsync`; also `OpenShellClient.RawSandboxUpdates` |
 | `ServiceDiscovery` service (`GetServiceRouteSnapshot`, `WatchServiceRoutes`, new in v0.1.9; needs the gateway's supervisor app listener) | ✅ curated as `IOpenShellClient.ServiceDiscovery`, one workspace per client; also `OpenShellClient.RawServiceDiscovery`, which the all-workspaces reads of discovery-only readers (v0.1.12) need |
 | Supervisor and sandbox-internal RPCs (`ConnectSupervisor`, `RelayStream`, `PeerRelay`, `Peer*`, `PushSandboxLogs`, `Report*`, `FinalizeMainProcessExit`, `GetSandboxProviderEnvironment`, `GetSandboxProviderAccessToken`, `ExchangeProviderSubjectToken`, `IssueSandboxToken`, `RefreshSandboxToken`, `SubmitPolicyAnalysis`) | Excluded by design; no SDK implements them. Reachable through `OpenShellClient.Raw`. |
@@ -25,7 +25,7 @@ Sources: G Go, R Rust, T TypeScript, P Python.
 
 "Called" means the RPC is wired and unit tested against an in-memory gRPC invoker. See Testing for what has
 and has not run against a real gateway. Counts are against the protos of the NVIDIA/OpenShell release in
-`UPSTREAM_VERSION` (v0.1.14).
+`UPSTREAM_VERSION` (v0.1.15).
 
 ## Client surface (`IOpenShellClient`)
 
@@ -40,7 +40,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Sandbox configuration update | `UpdateAsync` (`SandboxUpdate` with null-versus-empty fields, compare-and-swap, request id), `ResumePendingUpdateAsync`; fake with pending updates (v0.1.7) | none: upstream SDKs have no curated method | ✅ label updates and compare-and-swap run against a real gateway with updates enabled (Docker driver, Integration workflow); image, command, and environment changes need a driver that supports them (Kubernetes) and are not run |
 | Sandbox waits | `WaitReadyAsync`, `WaitStoppedAsync`, `WaitDeletedAsync` with `ExpectedSandboxId` | G R T P | ✅ |
 | Endpoint statuses and token-grant failure diagnostics (`Sandbox.EndpointStatuses`, `LastTokenGrantFailure`, `EndpointFailure`) | G | ✅ |
-| Sandbox watch and logs | `WatchAsync`, `WatchLogsAsync`, `GetLogsAsync`, cursor resume, reconnect with backoff | G R | ✅ |
+| Sandbox watch and logs | `WatchAsync`, `WatchLogsAsync`, `GetLogsAsync`, cursor resume, reconnect with backoff; `Provenance` on log lines and platform events (v0.1.15) | G R | ✅ |
 | Sandbox providers | attach, detach, list, status, readiness waits (`WaitAsync`, `WaitAllAsync`) | G R T | ✅ attach, update, and detach with readiness waits run against a real sandbox in the Integration workflow |
 | Templates | create, get, list, delete | G R T P | ✅ |
 | Exec | `RunAsync`, `StreamAsync`, `InteractiveAsync` (stdin, resize, cancel), `ExecPythonAsync`; `TimedOut` on the exit (v0.1.14) | G R T P | ✅ |
@@ -54,7 +54,7 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 | Providers | create, get, list (with label selector), update, delete, ensure | G P | ✅ run against a real gateway in the Integration workflow |
 | Provider credentials | `GetCredentialsAsync` (operator-only, values redacted in `ToString`) | T P | ✅ the Integration workflow checks only the rejection: its mTLS client certificate is not an operator (`OU=operator`) identity |
 | Provider profiles | list, get, import, update, lint, delete, platform view; `StablePlaceholder` with a gateway support check (v0.1.7) | G | ✅ lint, import, update, delete, and the platform view run against a real gateway in the Integration workflow, which ships no built-in profiles |
-| Provider refresh | status, configure, rotate, delete; `MaterialSecrets` references, `InlineSecretsAsync`, and the `GitHubAppInstallation` strategy (v0.1.10) | G | ✅ |
+| Provider refresh | status, configure, rotate, delete; `MaterialSecrets` references, `InlineSecretsAsync`, and the `GitHubAppInstallation` strategy (v0.1.10); the `OAuth2JwtBearer` strategy with the profile's `Audience` and `ScopePlacement`, whose rules the fake models (v0.1.15) | G | ✅ |
 | Workspace secrets | `Secrets`: create (with `RefreshUse`), get, list (label selector), update (null-versus-set fields, compare-and-swap), delete, reveal (operator only; values redacted in `ToString`); fake models the gateway rules and the `enable_workspace_secrets` and reveal settings (v0.1.10); `SetAllowedEndpointsAsync` (operator only, compare-and-swap on id and resource version) with the `enable_secret_endpoint_updates` setting in the fake (v0.1.12) | none: upstream SDKs have no curated method | ✅ create, get, list, update with compare-and-swap, and delete run against a real gateway with secrets enabled in the Integration workflow; reveal and endpoint edits only as the rejection of a non-operator |
 | Rootfs staging | `BeginStagingAsync`, `StageAsync`, `RootfsDriverConfig.WithStagingToken` | none | ✅ |
 | Raw access | generated gRPC clients on `OpenShellClient.Raw`, `OpenShellClient.RawSandboxUpdates`, and `OpenShellClient.RawServiceDiscovery`; `SandboxSpec.RawSpec` hook | R T | ✅ |
@@ -121,17 +121,45 @@ and has not run against a real gateway. Counts are against the protos of the NVI
 
 | Feature | Status |
 |---|---|
-| NuGet packages `OpenShell.Net`, `OpenShell.Net.DependencyInjection`, and `OpenShell.Net.Testing`, with shared metadata, README, and NOTICE; `net8.0` and `net10.0` builds (apps on .NET 11 use `net10.0`) | ✅ packed in CI with package validation; every pull request restores the packages into a consumer app on each framework and publishes a Native AOT consumer (trim and AOT warnings fail). Published to nuget.org (0.1.7, 0.1.8, 0.1.9, 0.1.10, 0.1.12, 0.1.13); `PackageValidationBaselineVersion` checks API compatibility against the last release |
+| NuGet packages `OpenShell.Net`, `OpenShell.Net.DependencyInjection`, and `OpenShell.Net.Testing`, with shared metadata, README, and NOTICE; `net8.0` and `net10.0` builds (apps on .NET 11 use `net10.0`) | ✅ packed in CI with package validation; every pull request restores the packages into a consumer app on each framework and publishes a Native AOT consumer (trim and AOT warnings fail). Published to nuget.org (0.1.7, 0.1.8, 0.1.9, 0.1.10, 0.1.12, 0.1.13, 0.1.14); `PackageValidationBaselineVersion` checks API compatibility against the last release |
 | `OpenShell.Net.DependencyInjection` (`AddOpenShell`, options binding, startup validation, keyed clients, factory, health check) | ✅ |
 | Fluent builder for the DI registration (`AddOpenShellClient`) | ✅ |
 | OpenTelemetry `ActivitySource` and `Meter` (`OpenShell.Sdk`, one client span and `rpc.client.duration` per RPC) | ✅ |
 | Opt-in forwarding of `TRACEPARENT`/`TRACESTATE` from the environment (`TraceContextFromEnvironment`), as the OpenShell CLI does since v0.1.8 (upstream PR 2931) | ✅ |
 | README (overview, install, quick start) and documentation site: getting started, 18 guides (including a feature parity summary), API reference (DocFX, GitHub Pages); every snippet compiled and most run against the fake in CI | ✅ |
 | `scripts/ci.sh`, CI workflow (Linux and Windows) | ✅ runs on every pull request and on `main` |
-| nuget.org release workflow (Trusted Publishing, tag validated against `UPSTREAM_VERSION`) | ✅ published v0.1.7, v0.1.8, v0.1.9, v0.1.10, v0.1.12, and v0.1.13 (packages, symbols, GitHub release) |
+| nuget.org release workflow (Trusted Publishing, tag validated against `UPSTREAM_VERSION`) | ✅ published v0.1.7, v0.1.8, v0.1.9, v0.1.10, v0.1.12, v0.1.13, and v0.1.14 (packages, symbols, GitHub release) |
 | Vendored upstream protos and conformance fixtures, `scripts/sync-upstream.sh` (optional files for fixtures newer than the release), drift check in CI | ✅ the drift check runs in CI and fails on script errors |
 | Weekly upstream sync pull request (`upstream-sync.yml`) | ✅ opened its first pull request for v0.1.10 (#104); it syncs only the vendored files, so SDK support still needs its own change |
 | Editorconfig with analyzer severities and SPDX header enforcement | ✅ |
+
+## Upstream changes in v0.1.15
+
+Reviewed on 2026-12-30 against the ai-openshell/OpenShell v0.1.15 release. `openshell.proto` and `sandbox.proto` changed
+among the vendored protos. The one new RPC, `PeerForwardSandboxRecord`, is between gateway replicas, and
+`PushSandboxLogs` is deprecated (removal is planned for v0.2.0); both are excluded by design.
+
+- Watch resume (upstream PR 6934): cursors are compared only within one connection. The watch used to keep one
+  high-water mark across reconnects, so after a reconnect into another cursor space it could resume from a stale cursor.
+- Supervisor-owned logs (upstream PR 6375): `SandboxLogLine.provenance` and `PlatformEvent.provenance` are `Provenance`
+  on `LogLine` and `PlatformEvent`. Log-only reads need a live supervisor; the streaming guide says so. The fake reports
+  `Live` and keeps logs readable in every phase.
+- JWT Bearer refresh (upstream PR 6840): `RefreshStrategy.OAuth2JwtBearer`, and `Audience` and `ScopePlacement` on
+  `ProfileCredentialRefresh`. The fake models the profile and material rules. The Integration workflow only lints such a
+  profile, because a refresh needs a token endpoint. An older gateway rejects the unknown strategy, so no check is sent
+  first.
+- Plaintext credentials (upstream PRs 6847, 6861): `NetworkEndpoint.allow_plaintext_credentials` is on the generated
+  policy types; a unit test checks it reaches the gateway, and the policy guide covers the new TLS default.
+- Names of up to 63 characters (upstream PR 6469): the SDK does not limit name lengths and returns the gateway's service
+  URLs, so nothing changes. The fake does not hash long service hostnames.
+- The CLI's `sandbox exec` waits for a sandbox that is not Ready (upstream PR 5971). Not curated: `WaitReadyAsync`
+  before the exec does the same.
+- The Rust SDK's in-process edge tunnel (upstream PR 6856) changes no protocol, and the refusal of `Origin` on the
+  WebSocket tunnel (upstream PR 6858) does not affect this SDK, which sends none.
+- The release still publishes no Docker driver, and ai-openshell/desktop has no releases, so the Integration workflow
+  keeps the v0.1.12 driver.
+- KEDA autoscaling, Istio, SPIFFE brokering, Cedar and WebSocket policy fixes, and the CLI's `--credential` change are
+  gateway, supervisor, CLI, and deployment changes. No other SDK-facing change.
 
 ## Upstream changes in v0.1.14
 

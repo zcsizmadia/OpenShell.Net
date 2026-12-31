@@ -188,9 +188,37 @@ internal sealed class FakeProviderProfileClient : IProviderProfileClient
                 .Where(c => string.IsNullOrWhiteSpace(c.Name))
                 .Select(_ => new ProfileDiagnostic(item.Source, profile.Id, "credentials.name", "every credential needs a name", "error")));
             diagnostics.AddRange(StablePlaceholderFindings(item.Source, profile));
+            diagnostics.AddRange(JwtBearerFindings(item.Source, profile));
         }
 
         return diagnostics;
+    }
+
+    /// <summary>The gateway's oauth2_jwt_bearer rules (v0.1.15).</summary>
+    private static IEnumerable<ProfileDiagnostic> JwtBearerFindings(string source, ProviderProfile profile)
+    {
+        foreach (var refresh in profile.Credentials.Select(c => c.Refresh).OfType<ProfileCredentialRefresh>())
+        {
+            if (refresh.Strategy != RefreshStrategy.OAuth2JwtBearer)
+            {
+                if (refresh.Audience.Length > 0 || refresh.ScopePlacement != JwtBearerScopePlacement.Unspecified)
+                {
+                    yield return new ProfileDiagnostic(source, profile.Id, "credentials.refresh", "audience and scope_placement require oauth2_jwt_bearer", "error");
+                }
+
+                continue;
+            }
+
+            if (!FakeGateway.IsAllowedEndpoint(refresh.TokenUrl))
+            {
+                yield return new ProfileDiagnostic(source, profile.Id, "credentials.refresh.token_url", "token_url must use https, or http for a loopback host", "error");
+            }
+
+            if (string.IsNullOrWhiteSpace(refresh.Audience))
+            {
+                yield return new ProfileDiagnostic(source, profile.Id, "credentials.refresh.audience", "oauth2_jwt_bearer requires an audience", "error");
+            }
+        }
     }
 
     /// <summary>The gateway's stable_placeholder rules (NVIDIA/OpenShell v0.1.7).</summary>
@@ -246,7 +274,13 @@ internal sealed class FakeProviderRefreshClient(FakeGateway gateway, string work
         return ValueTask.FromResult(gateway.Run("ProviderRefresh.Configure", workspace, config.Provider, cancellationToken, () =>
         {
             var provider = gateway.FindProvider(workspace, config.Provider);
-            if (!provider.Credentials.ContainsKey(config.CredentialKey))
+            var jwtBearer = config.Strategy == RefreshStrategy.OAuth2JwtBearer;
+            if (jwtBearer)
+            {
+                // The first token is minted, so the provider needs no credential value yet, only the profile's declaration.
+                RequireJwtBearerDeclaration(provider.Type, config.CredentialKey);
+            }
+            else if (!provider.Credentials.ContainsKey(config.CredentialKey))
             {
                 throw FakeGateway.Invalid($"provider '{provider.Name}' has no credential '{config.CredentialKey}'");
             }
@@ -260,6 +294,11 @@ internal sealed class FakeProviderRefreshClient(FakeGateway gateway, string work
             if (config.SecretMaterialKeys?.FirstOrDefault(k => !config.Material.ContainsKey(k) && !references.ContainsKey(k)) is { } missing)
             {
                 throw FakeGateway.Invalid($"secret material key '{missing}' is not present in the material or the material secrets");
+            }
+
+            if (jwtBearer)
+            {
+                ValidateJwtBearerMaterial(config, references);
             }
 
             ValidateReferences(config, references);
@@ -326,6 +365,33 @@ internal sealed class FakeProviderRefreshClient(FakeGateway gateway, string work
             entry.MaterialSecrets.Clear();
             return ToStatus(entry, "configured");
         }));
+    }
+
+    private void RequireJwtBearerDeclaration(string profileId, string credentialKey)
+    {
+        var declared = (gateway.Profiles.TryGetValue(new Key(workspace, profileId), out var profile)
+                || gateway.Profiles.TryGetValue(new Key("", profileId), out profile))
+            && profile.Credentials.FirstOrDefault(c => c.Name == credentialKey || c.EnvVars.Contains(credentialKey))
+                is { Refresh.Strategy: RefreshStrategy.OAuth2JwtBearer };
+        if (!declared)
+        {
+            throw FakeGateway.Conflict("oauth2_jwt_bearer requires a matching provider profile refresh declaration");
+        }
+    }
+
+    private static void ValidateJwtBearerMaterial(RefreshConfig config, IReadOnlyDictionary<string, string> references)
+    {
+        string[] required = ["issuer", "subject", "private_key"];
+        if (required.FirstOrDefault(k => string.IsNullOrWhiteSpace(config.Material.GetValueOrDefault(k)) && !references.ContainsKey(k)) is { } missing)
+        {
+            throw FakeGateway.Invalid($"{missing} material is required");
+        }
+
+        string[] refused = ["audience", "scope_placement", "scope", "scopes", "tenant_id"];
+        if (refused.FirstOrDefault(k => config.Material.ContainsKey(k) || references.ContainsKey(k)) is { } extra)
+        {
+            throw FakeGateway.Invalid($"oauth2_jwt_bearer does not accept {extra} material");
+        }
     }
 
     private void ValidateReferences(RefreshConfig config, IReadOnlyDictionary<string, string> references)

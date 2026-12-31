@@ -71,6 +71,8 @@ await Run("Providers.Secrets", async () =>
     Check((await fake.Secrets.RevealAsync("graph-client-secret")).Value == "client-secret-rotated", "the secret was not rotated");
     await Providers.SecretEndpointsAsync(fake);
     Check((await fake.Secrets.GetAsync("graph-client-secret")).RefreshUse!.AllowedEndpoints.Single().Contains("fabrikam", StringComparison.Ordinal), "the endpoints were not replaced");
+    await Providers.JwtBearerAsync(fake, "pem");
+    Check((await fake.Providers.Refresh.GetStatusAsync("my-service")).Single().Strategy == RefreshStrategy.OAuth2JwtBearer, "the JWT Bearer refresh was not configured");
 });
 
 await Run("ExecAndStreaming", async () =>

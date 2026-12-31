@@ -47,7 +47,7 @@ internal static class GatewayFixture
         });
     }
 
-    /// <summary>A unique, DNS-safe sandbox name for one test run. Keep the prefix short: the gateway caps names at 19 characters.</summary>
+    /// <summary>A unique, DNS-safe sandbox name for one test run. Gateways before v0.1.15 cap names at 19 characters, later ones at 63.</summary>
     public static string UniqueName(string prefix) => $"{prefix}-{Random.Shared.Next(0x100000, 0x1000000):x6}";
 
     private static TlsOptions? BuildTls()

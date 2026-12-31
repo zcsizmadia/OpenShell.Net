@@ -12,8 +12,9 @@ public class GatewayApiTests
     {
         using var client = GatewayFixture.Connect();
 
+        // Names can have up to 63 characters from v0.1.15 (19 before).
         var invalid = await Assert.That(async () => await client.Sandboxes.CreateAsync(
-            "this-name-is-far-too-long-for-the-gateway", new SandboxSpec { Image = GatewayFixture.Image }, cancellationToken: cancellationToken))
+            new string('a', 64), new SandboxSpec { Image = GatewayFixture.Image }, cancellationToken: cancellationToken))
             .Throws<OpenShellException>();
         await Assert.That(invalid!.Kind).IsEqualTo(OpenShellErrorKind.InvalidArgument);
 

@@ -45,6 +45,22 @@ public enum RefreshStrategy
     AwsStsAssumeRole = 6,
     /// <summary>GitHub App installation token: the gateway signs an app JWT and mints a scoped installation token (v0.1.10).</summary>
     GitHubAppInstallation = 7,
+    /// <summary>
+    /// OAuth 2.0 JWT Bearer grant (RFC 7523): the gateway signs an assertion and exchanges it for an access token (v0.1.15).
+    /// The provider's profile must declare it, with <see cref="ProfileCredentialRefresh.Audience"/>.
+    /// </summary>
+    OAuth2JwtBearer = 8,
+}
+
+/// <summary>Where a <see cref="RefreshStrategy.OAuth2JwtBearer"/> refresh puts its scopes (v0.1.15).</summary>
+public enum JwtBearerScopePlacement
+{
+    /// <summary>Not set; the gateway uses <see cref="Form"/>.</summary>
+    Unspecified = 0,
+    /// <summary>In the <c>scope</c> parameter of the token request form.</summary>
+    Form = 1,
+    /// <summary>In a <c>scope</c> claim of the signed JWT.</summary>
+    Jwt = 2,
 }
 
 /// <summary>The OAuth2 grant used for a dynamically acquired credential.</summary>
@@ -81,6 +97,18 @@ public sealed record ProfileCredentialRefresh
 
     /// <summary>OAuth2 scopes.</summary>
     public IReadOnlyList<string> Scopes { get; init; } = [];
+
+    /// <summary>
+    /// The JWT <c>aud</c> claim, independent of <see cref="TokenUrl"/> (v0.1.15). Required for
+    /// <see cref="RefreshStrategy.OAuth2JwtBearer"/>; the gateway rejects it with any other strategy.
+    /// </summary>
+    public string Audience { get; init; } = "";
+
+    /// <summary>
+    /// Where the scopes go (v0.1.15). Only for <see cref="RefreshStrategy.OAuth2JwtBearer"/>; the gateway rejects it
+    /// with any other strategy.
+    /// </summary>
+    public JwtBearerScopePlacement ScopePlacement { get; init; }
 
     /// <summary>Refresh this long before expiry; null when absent (truncated to 100 ns).</summary>
     public TimeSpan? RefreshBefore { get; init; }

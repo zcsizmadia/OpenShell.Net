@@ -177,6 +177,52 @@ internal static class Providers
         #endregion
     }
 
+    internal static async Task JwtBearerAsync(IOpenShellClient client, string privateKeyPem)
+    {
+        #region JwtBearer
+        await client.Providers.Profiles.ImportAsync(
+        [
+            new ProfileImportItem(new ProviderProfile
+            {
+                Id = "my-service",
+                DisplayName = "My service",
+                Credentials =
+                [
+                    new ProfileCredential
+                    {
+                        Name = "access_token",
+                        EnvVars = ["ACCESS_TOKEN"],
+                        Refresh = new ProfileCredentialRefresh
+                        {
+                            Strategy = RefreshStrategy.OAuth2JwtBearer,
+                            TokenUrl = "https://auth.example.org/token",
+                            Audience = "https://auth.example.org/",
+                            Scopes = ["inference.read"],
+                        },
+                    },
+                ],
+            }),
+        ]);
+        await client.Providers.CreateAsync(new Provider { Name = "my-service", Type = "my-service" });
+
+        // The signing key may be used only at the profile's token URL.
+        await client.Secrets.CreateAsync("service-key", new SecretSpec
+        {
+            Value = privateKeyPem,
+            RefreshUse = new SecretRefreshUse(["https://auth.example.org/token"]),
+        });
+        await client.Providers.Refresh.ConfigureAsync(new RefreshConfig
+        {
+            Provider = "my-service",
+            CredentialKey = "ACCESS_TOKEN",
+            Strategy = RefreshStrategy.OAuth2JwtBearer,
+            Material = new Dictionary<string, string> { ["issuer"] = "my-service", ["subject"] = "worker" },
+            MaterialSecrets = new Dictionary<string, string> { ["private_key"] = "service-key" },
+            SecretMaterialKeys = ["private_key"],
+        });
+        #endregion
+    }
+
     internal static async Task SecretEndpointsAsync(IOpenShellClient operatorClient)
     {
         #region SecretEndpoints

@@ -85,7 +85,7 @@ public sealed partial class FakeGateway
         lock (Sync)
         {
             var entry = FindSandbox(workspace ?? Options.DefaultWorkspace, sandbox);
-            var line = new LogLine(entry.Id, Time.GetUtcNow(), level, "fake", message, source, new Dictionary<string, string>());
+            var line = new LogLine(entry.Id, Time.GetUtcNow(), level, "fake", message, source, new Dictionary<string, string>()) { Provenance = LogProvenance.Live };
             return AddRecord(entry, WatchKind.Log, log: line).Cursor;
         }
     }
@@ -99,7 +99,7 @@ public sealed partial class FakeGateway
         lock (Sync)
         {
             var entry = FindSandbox(workspace ?? Options.DefaultWorkspace, sandbox);
-            var ev = new PlatformEvent(Time.GetUtcNow(), source, type, reason, message, new Dictionary<string, string>());
+            var ev = new PlatformEvent(Time.GetUtcNow(), source, type, reason, message, new Dictionary<string, string>()) { Provenance = LogProvenance.Live };
             return AddRecord(entry, WatchKind.Event, platformEvent: ev).Cursor;
         }
     }
