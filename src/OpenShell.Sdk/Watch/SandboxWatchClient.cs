@@ -85,6 +85,10 @@ internal sealed partial class SandboxWatchClient(ClientCore core, string workspa
         {
             var request = BuildRequest(sandbox, options, cursor);
             var clean = false;
+
+            // Compare only cursors delivered on this connection: a reconnect can land in another cursor space (the
+            // gateway's or the supervisor's), where a mark from the previous one could stay ahead of every new cursor.
+            var streamCursor = "";
             await using var stream = core.StreamAsync(o => core.Grpc.WatchSandbox(request, o), cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
             while (true)
@@ -108,8 +112,13 @@ internal sealed partial class SandboxWatchClient(ClientCore core, string workspa
 
                 attempts = 0;
                 backoff = InitialBackoff;
-                if (Convert(current, logsOnly, ref cursor) is { } ev)
+                if (Convert(current, logsOnly, ref streamCursor) is { } ev)
                 {
+                    if (streamCursor.Length > 0)
+                    {
+                        cursor = streamCursor;
+                    }
+
                     yield return ev;
                 }
             }
@@ -175,7 +184,7 @@ internal sealed partial class SandboxWatchClient(ClientCore core, string workspa
         }
     }
 
-    // Cursors are opaque but ordered; only ever move forward.
+    // Cursors are opaque but ordered within one connection; only ever move forward there.
     private static void Advance(string next, ref string cursor)
     {
         if (string.CompareOrdinal(next, cursor) > 0)
@@ -185,8 +194,14 @@ internal sealed partial class SandboxWatchClient(ClientCore core, string workspa
     }
 
     private static LogLine ToDomain(Wire.SandboxLogLine l) =>
-        new(l.SandboxId, l.EventTime?.ToDateTimeOffset(), l.Level, l.Target, l.Message, l.Source, SandboxMapping.Copy(l.Fields));
+        new(l.SandboxId, l.EventTime?.ToDateTimeOffset(), l.Level, l.Target, l.Message, l.Source, SandboxMapping.Copy(l.Fields))
+        {
+            Provenance = (LogProvenance)(int)l.Provenance,
+        };
 
     private static PlatformEvent ToDomain(Wire.PlatformEvent p) =>
-        new(p.EventTime?.ToDateTimeOffset(), p.Source, p.Type, p.Reason, p.Message, SandboxMapping.Copy(p.Metadata));
+        new(p.EventTime?.ToDateTimeOffset(), p.Source, p.Type, p.Reason, p.Message, SandboxMapping.Copy(p.Metadata))
+        {
+            Provenance = (LogProvenance)(int)p.Provenance,
+        };
 }

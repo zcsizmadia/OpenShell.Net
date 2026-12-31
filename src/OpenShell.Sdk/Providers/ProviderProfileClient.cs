@@ -242,6 +242,8 @@ internal static class ProfileMapping
         Strategy = (RefreshStrategy)(int)r.Strategy,
         TokenUrl = r.TokenUrl,
         Scopes = r.Scopes.ToArray(),
+        Audience = r.Audience,
+        ScopePlacement = (JwtBearerScopePlacement)(int)r.ScopePlacement,
         RefreshBefore = r.RefreshBefore?.ToTimeSpan(),
         MaxLifetime = r.MaxLifetime?.ToTimeSpan(),
         Material = r.Material.Select(m => new ProfileCredentialRefreshMaterial(m.Name, m.Description, m.Required, m.Secret)).ToArray(),
@@ -250,7 +252,13 @@ internal static class ProfileMapping
 
     private static Wire.ProviderCredentialRefresh ToWire(ProfileCredentialRefresh r)
     {
-        var wire = new Wire.ProviderCredentialRefresh { Strategy = (Wire.ProviderCredentialRefreshStrategy)(int)r.Strategy, TokenUrl = r.TokenUrl };
+        var wire = new Wire.ProviderCredentialRefresh
+        {
+            Strategy = (Wire.ProviderCredentialRefreshStrategy)(int)r.Strategy,
+            TokenUrl = r.TokenUrl,
+            Audience = r.Audience,
+            ScopePlacement = (Wire.JwtBearerScopePlacement)(int)r.ScopePlacement,
+        };
         wire.Scopes.AddRange(r.Scopes);
         if (r.RefreshBefore is { } before)
         {

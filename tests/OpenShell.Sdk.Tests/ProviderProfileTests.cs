@@ -159,6 +159,32 @@ public class ProviderProfileTests
     }
 
     [Test]
+    public async Task Jwt_bearer_refresh_round_trips()
+    {
+        // v0.1.15 (upstream PR 6840).
+        var wire = new Wire.ProviderProfile { Id = "x" };
+        wire.Credentials.Add(new Wire.ProviderProfileCredential
+        {
+            Name = "c",
+            Refresh = new Wire.ProviderCredentialRefresh
+            {
+                Strategy = Wire.ProviderCredentialRefreshStrategy.Oauth2JwtBearer,
+                TokenUrl = "https://auth.example.org/token",
+                Audience = "urn:example:service",
+                ScopePlacement = Wire.JwtBearerScopePlacement.Jwt,
+            },
+        });
+
+        var domain = ProfileMapping.ToDomain(wire);
+
+        var refresh = domain.Credentials[0].Refresh!;
+        await Assert.That(refresh.Strategy).IsEqualTo(RefreshStrategy.OAuth2JwtBearer);
+        await Assert.That(refresh.Audience).IsEqualTo("urn:example:service");
+        await Assert.That(refresh.ScopePlacement).IsEqualTo(JwtBearerScopePlacement.Jwt);
+        await Assert.That(ProfileMapping.ToWire(domain).Equals(wire)).IsTrue();
+    }
+
+    [Test]
     public async Task Refresh_and_grant_without_durations_stay_absent()
     {
         var wire = new Wire.ProviderProfile { Id = "x" };

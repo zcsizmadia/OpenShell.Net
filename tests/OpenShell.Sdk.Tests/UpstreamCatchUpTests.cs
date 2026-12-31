@@ -215,4 +215,25 @@ public class UpstreamCatchUpTests
         await Assert.That(endpoint.ForwardRequestId).IsTrue();
         await Assert.That(endpoint.ForwardTraceContext).IsTrue();
     }
+
+    [Test]
+    public async Task Endpoint_plaintext_credentials_reach_the_gateway()
+    {
+        // v0.1.15 (upstream PRs 6847 and 6861): NetworkEndpoint.allow_plaintext_credentials.
+        Wire.CreateSandboxRequest? seen = null;
+        var invoker = new FakeCallInvoker().Unary<Wire.CreateSandboxRequest, Wire.SandboxResponse>("CreateSandbox", r =>
+        {
+            seen = r;
+            return ClientTests.SandboxReply("sb", Wire.SandboxPhase.Provisioning);
+        });
+        using var client = ClientTests.NewClient(invoker);
+        var rule = new WireSandbox.NetworkPolicyRule { Name = "api" };
+        rule.Endpoints.Add(new WireSandbox.NetworkEndpoint { Host = "api.internal", Port = 80, AllowPlaintextCredentials = true });
+        var policy = new WireSandbox.SandboxPolicy();
+        policy.NetworkPolicies.Add("api", rule);
+
+        await client.Sandboxes.CreateAsync("sb", new SandboxSpec { Image = "img", Policy = policy });
+
+        await Assert.That(seen!.Spec.Policy.NetworkPolicies["api"].Endpoints.Single().AllowPlaintextCredentials).IsTrue();
+    }
 }

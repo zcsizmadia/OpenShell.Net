@@ -229,6 +229,48 @@ public class WatchClientTests
     }
 
     [Test]
+    public async Task A_reconnect_into_a_lower_cursor_space_resumes_from_its_own_cursor()
+    {
+        // v0.1.15 (upstream PR 6934): log history can move to the supervisor, whose cursors sort before the old ones.
+        var time = new FakeTimeProvider();
+        var requests = new List<Wire.WatchSandboxRequest>();
+        var invoker = new FakeCallInvoker().Stream<Wire.WatchSandboxRequest, Wire.SandboxStreamEvent>("WatchSandbox", r =>
+        {
+            requests.Add(r.Clone());
+            return requests.Count switch
+            {
+                1 => Fail(StatusCode.Unavailable, LogEvent("z9")),
+                2 => Fail(StatusCode.Unavailable, LogEvent("a2"), PlatformEventFrame("a1")),
+                3 => Fail(StatusCode.Unavailable),
+                _ => [],
+            };
+        });
+        using var client = ClientTests.NewClient(invoker, time: time);
+
+        await DrainAsync(client.Watch.WatchAsync("sb", new WatchOptions { ResumeAfterCursor = "zz" }), time);
+
+        await Assert.That(string.Join(",", requests.Select(r => r.ResumeAfterCursor))).IsEqualTo("zz,z9,a2,a2");
+    }
+
+    [Test]
+    public async Task Provenance_is_mapped_on_log_lines_and_platform_events()
+    {
+        var log = LogEvent("c1");
+        log.Log.Provenance = Wire.SandboxLogProvenance.RecoveredUnverified;
+        var platform = PlatformEventFrame("c2");
+        platform.Event.Provenance = Wire.SandboxLogProvenance.Live;
+        var invoker = new FakeCallInvoker().Stream<Wire.WatchSandboxRequest, Wire.SandboxStreamEvent>(
+            "WatchSandbox", _ => [log, platform, LogEvent("c3")]);
+        using var client = ClientTests.NewClient(invoker);
+
+        var events = await DrainAsync(client.Watch.WatchAsync("sb"));
+
+        await Assert.That(((LogReceived)events[0]).Line.Provenance).IsEqualTo(LogProvenance.RecoveredUnverified);
+        await Assert.That(((PlatformEventReceived)events[1]).Event.Provenance).IsEqualTo(LogProvenance.Live);
+        await Assert.That(((LogReceived)events[2]).Line.Provenance).IsEqualTo(LogProvenance.Unspecified);
+    }
+
+    [Test]
     public async Task Gives_up_after_max_reconnect_attempts()
     {
         var time = new FakeTimeProvider();
